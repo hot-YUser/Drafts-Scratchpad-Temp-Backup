@@ -20,7 +20,7 @@
 
 | 使用者指令或情境 | 直接接手路徑 |
 | --- | --- |
-| **「EvoX／AOSP 17 ROM 有新更新」／提供新版 ROM ZIP** | 走 **保留資料升級**：先查 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/releases) 是否已有對應 `6.6.z` 通刷包（有則直接下載免重編，無則觸發 `build_universal.yml`）→ 照 **第十二節 4. (5)** 核對 ARB、Dirty Flash 系統與補刷核心 → 依第九節實機驗收 4 項終極目標 |
+| **「EvoX／AOSP 17 ROM 有新更新」／提供新版 ROM ZIP** | 走 **保留資料升級**：先查 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 是否已有對應 `6.6.z` 通刷包（有則直接下載免重編，無則觸發 `build_universal.yml`）→ 照 **第十二節 4. (5)** 核對 ARB、Dirty Flash 系統與補刷核心 → 依第九節實機驗收 4 項終極目標 |
 | **原廠系統新機 Root 或 OTA 後補 Root** | 依第二節偵測機型與核心：Pixel／通用 GKI 走 **第三節情境 A**（`coolzyd9107`）；一加原廠 OOS 走 **第三節情境 B**（`huangdihd`）→ 接第四至九節驗收 4 項終極目標 |
 | **突然掉認證／Keybox 或 PIF 到期** | 直接跳 **第十節第 4 點（5 步自救 SOP）** → 依第九節實機驗收 4 項終極目標 |
 | **切換證明模擬工具或單獨更新模組** | 跳 **第八節三方案對照** 與 **第十節第 2–3 點** → 依第九節實機驗收 4 項終極目標 |
@@ -33,12 +33,12 @@
 - **已定案技術棧**：
   - 核心模式：**Built-in 內建 `BakaSU + SUSFS`**（僅替換 `boot`，不動原廠 `init_boot`；SUSFS 無法在 LKM 模式運作）。
   - 模組主線：`Hybrid-Mount` ＋ `susfs4ksu-module`（執行 Action 前必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）＋ `ZygiskNext` ＋ **`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`** ＋ 原版 `LSPosed`（使用者提供時優先，否則以 `Vector` 備用）＋ `GPhotosUnlimited`（選用）。
-  - 個人基礎設施：AOSP 17 通用核心建置倉 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)；維護者自架跨專案通用上游監聽服務（純出站 HTTPS 輪詢並以 `repository_dispatch` 觸發建置，主機連線資訊、路徑與憑證僅存私人環境，不記載於公開文件）；本指南備份倉 [`hot-YUser/Drafts-Scratchpad-Temp-Backup`](https://github.com/hot-YUser/Drafts-Scratchpad-Temp-Backup)。
+  - 個人基礎設施：AOSP 17 通用核心建置倉 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)；維護者自架跨專案通用上游監聽服務（純出站 HTTPS 輪詢並以 `repository_dispatch` 觸發建置，主機連線資訊、路徑與憑證僅存私人環境，不記載於公開文件）；本指南備份倉 [`hot-YUser/Drafts-Scratchpad-Temp-Backup`](https://github.com/hot-YUser/Drafts-Scratchpad-Temp-Backup)。
 
 ### 3. 硬閘門（遇到下列 3 種狀況必須先停下向使用者確認）
 
 1. **Anti-Rollback 閘門**：新版 ROM 的底包／韌體版本低於手機現有版本時，立刻中止刷入並回報風險。
-2. **CRC 驗證失敗閘門**：`OP13_AOSP_BakaSU_SUSFS` 的 `verify_crc.py` 輸出 `CRC FAIL` 或偵測到 `CONFIG_MODULE_SIG_FORCE=y` 時，先跑 `-f build_clean_baseline=true` 切分原因並回報差異清單，經使用者同意再啟動階段二，嚴禁盲刷。
+2. **CRC 驗證失敗閘門**：`OP13_AOSP_KernelSU_SUSFS` 的 `verify_crc.py` 輸出 `CRC FAIL` 或偵測到 `CONFIG_MODULE_SIG_FORCE=y` 時，先跑 `-f build_clean_baseline=true` 切分原因並回報差異清單，經使用者同意再啟動階段二，嚴禁盲刷。
 3. **錢包資料清除閘門**：因 Google Pay 失敗快取鎖死需執行 `pm clear com.google.android.apps.walletnfcrel` 前，先向使用者確認錢包內無未備份綁定卡。
 
 ### 4. 完成判準與收尾義務
@@ -56,7 +56,7 @@
 | --- | --- | --- | --- |
 | 通用 GKI 核心 | [coolzyd9107/GKI_BakaSU_SUSFS](https://github.com/coolzyd9107/GKI_BakaSU_SUSFS) | 雲端編譯集成 BakaSU 與 SUSFS 的 GKI 2.0 核心 | Fork 至個人帳號後以 Actions 單獨編譯對應版本 |
 | 一加專用核心（原廠 OOS） | [huangdihd/OnePlus_BakaSU_SUSFS](https://github.com/huangdihd/OnePlus_BakaSU_SUSFS) | 一加原廠 OxygenOS / ColorOS 專用 BakaSU + SUSFS 核心（不可用通用 GKI，也不可用於第三方 AOSP） | 直接自最新 Release 下載對應機型、OOS 與核心版本的 `AK3_OP*` 包 |
-| 一加 AOSP 17 通用核心 | [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS) | OnePlus 13 LineageOS 24 / AOSP 17 生態通用 Built-in BakaSU + SUSFS v2.4.0 核心（ThinLTO＋三 ROM 即時 KMI 門禁＋上游異動自動發 Release） | 直接自最新 Release（`<KVER>-<YYYYMMDD>`）下載對應 `6.6.z` 的單一 `AK3-*.zip`（詳見第三節情境 C 與第十二節） |
+| 一加 AOSP 17 通用核心 | [hot-YUser/OP13_AOSP_KernelSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS) | OnePlus 13 LineageOS 24 / AOSP 17 生態通用 Built-in BakaSU + SUSFS v2.4.0 核心（ThinLTO＋三 ROM 即時 KMI 門禁＋上游異動自動發 Release） | 直接自最新 Release（`<KVER>-<YYYYMMDD>`）下載對應 `6.6.z` 的單一 `AK3-*.zip`（詳見第三節情境 C 與第十二節） |
 | Root 管理器 | [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU) | 管理 Root 權限與 `ksud` CLI | 優先取 `main` 分支最新 `Build Manager` CI 產物 |
 | 掛載元模組 | [Hybrid-Mount/meta-hybrid_mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) | KernelSU 掛載元模組（OverlayFS） | 優先取最新 Commit 對應 Release / CI 產物 |
 | 隱藏核心層 | [sidex15/susfs4ksu-module](https://github.com/sidex15/susfs4ksu-module) | SUSFS 使用者態控制模組與 `ksu_susfs` | 優先取預設分支最新 `Build and Release` CI 產物 |
@@ -154,9 +154,9 @@ New-Item -ItemType Directory -Force -Path D:\android_root\kernel | Out-Null
 gh release download $opTag --repo huangdihd/OnePlus_BakaSU_SUSFS --pattern "AK3_<MODEL>_OOS<VER>_*<KERNEL_VER>*.zip" --dir D:\android_root\kernel --clobber
 ```
 
-### 情境 C：一加（OnePlus）第三方 AOSP 17 ROM（使用 `hot-YUser/OP13_AOSP_BakaSU_SUSFS` 通刷 Release）
+### 情境 C：一加（OnePlus）第三方 AOSP 17 ROM（使用 `hot-YUser/OP13_AOSP_KernelSU_SUSFS` 通刷 Release）
 
-第三方 AOSP 17 ROM（LineageOS 24.0、Evolution X 12.5、crDroid v13 等）與原廠 OxygenOS（`6.6.118`）及通用 GKI 皆不相容，但彼此基於同一套 `LineageOS/android_kernel_oneplus_sm8750`（`lineage-24.0`）樹且在 `CONFIG_MODVERSIONS=y` 下會忽略 `vermagic` 版本前綴。直接自 [hot-YUser/OP13_AOSP_BakaSU_SUSFS Releases](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/releases) 下載對應手機 `6.6.z` 小版號的通刷核心包（已自動通過三套主流 ROM 全量 KMI / CRC 驗證）即可，無須重跑 Actions。完整的原理演進、三 ROM 實驗實證、上游監聽容器部署與維護劇本見第十二節。
+第三方 AOSP 17 ROM（LineageOS 24.0、Evolution X 12.5、crDroid v13 等）與原廠 OxygenOS（`6.6.118`）及通用 GKI 皆不相容，但彼此基於同一套 `LineageOS/android_kernel_oneplus_sm8750`（`lineage-24.0`）樹且在 `CONFIG_MODVERSIONS=y` 下會忽略 `vermagic` 版本前綴。直接自 [hot-YUser/OP13_AOSP_KernelSU_SUSFS Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 下載對應手機 `6.6.z` 小版號的通刷核心包（已自動通過三套主流 ROM 全量 KMI / CRC 驗證）即可，無須重跑 Actions。完整的原理演進、三 ROM 實驗實證、上游監聽容器部署與維護劇本見第十二節。
 
 ---
 
@@ -837,7 +837,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 - **階段一（架構 B2 試探：單編 `boot`＋全量 CRC 驗證）**
   1. 從 `20261208` 擷取真實 `.config` 與全部 993 支 `.ko` 模組的符號 CRC 清單。
-  2. 在個人帳號建立獨立倉庫 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)，以 `LineageOS` `lineage-24.0`（`6.6.144`）＋ `clang-r596125` ＋ `BakaSU main` ＋ `SUSFS v2.4.0` 編譯單一 `Image` 與 `vmlinux.symvers`，鎖死 `UTS_RELEASE` 為 `6.6.144-AmberKernelV3.3-g55e8c6fec6ce`。
+  2. 在個人帳號建立獨立倉庫 [hot-YUser/OP13_AOSP_KernelSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)，以 `LineageOS` `lineage-24.0`（`6.6.144`）＋ `clang-r596125` ＋ `BakaSU main` ＋ `SUSFS v2.4.0` 編譯單一 `Image` 與 `vmlinux.symvers`，鎖死 `UTS_RELEASE` 為 `6.6.144-AmberKernelV3.3-g55e8c6fec6ce`。
   3. 透過自動化腳本 `scripts/verify_crc.py` 逐一比對所有必需符號 CRC；**唯有 100% 吻合才打包 `AnyKernel3` 刷入包**。
 - **階段二（架構 B1 備援逃生閥，僅在階段一檢出任何 CRC 不符時啟動）**
   - 一旦自動化比對發現哪怕 1 個符號缺失或 CRC 偏移，立即於同一倉庫擴充編譯 `LineageOS/android_kernel_oneplus_sm8750-modules`（`lineage-24.0`），並從 `osm1019/kernel_oneplus_sm8750-modules`（`16.2`）移植 4 項關鍵硬體補丁（`adfr_min_fps` LTPO、`oplus_ofp` AOD 亮度 `0x81`、PWM DBV 遲滯防過流、充電器 `cool_down`），整組產出 `boot` + `vendor_boot` + `system_dlkm` + `vendor_dlkm`。
@@ -859,9 +859,9 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - 掃描全部 **993 支 `.ko`** 的 ELF `__versions`（匯入符號與 CRC）、`.modinfo`（`vermagic`）與 `__ksymtab_strings`（模組自身匯出符號）。
    - 全量匯入唯一符號共 **5,682 個**（0 衝突），扣除由其他 `.ko` 互相匯出的 **2,085 個**，真正必須由 `vmlinux` 提供的符號共 **3,597 個**，且 **`oplus_*` 符號需由 `vmlinux` 匯出的數量為 0**（26 個 `oplus_*` 符號全屬模組間互匯）。
 
-#### (2) 雲端工作流建置（`hot-YUser/OP13_AOSP_BakaSU_SUSFS`）與兩個關鍵修正
+#### (2) 雲端工作流建置（`hot-YUser/OP13_AOSP_KernelSU_SUSFS`）與兩個關鍵修正
 
-建立倉庫 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)，包含 `configs/evo_20261208.config`、`data/evo_20261208_required_crcs.json`、`scripts/verify_crc.py` 與 `.github/workflows/build_stage1.yml`，過程中排除兩處底層陷阱：
+建立倉庫 [hot-YUser/OP13_AOSP_KernelSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)，包含 `configs/evo_20261208.config`、`data/evo_20261208_required_crcs.json`、`scripts/verify_crc.py` 與 `.github/workflows/build_stage1.yml`，過程中排除兩處底層陷阱：
 
 1. **兄弟倉庫相對軟連結相依（Run #1 踩坑與修復）**：
    - 僅拉取 `android_kernel_oneplus_sm8750` 執行 `make olddefconfig` 時失敗：`drivers/base/Kconfig:245: can't open file "drivers/base/kernelFwUpdate/Kconfig"`。
@@ -874,7 +874,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - `Baka-SU/BakaSU`（`main`）在 `kernel/Kconfig` 將 `KSU_TRACEPOINT_HOOK`、`KSU_MANUAL_HOOK` 與 `KSU_SUSFS` 置於同一 `choice` 區塊（預設 `KSU_TRACEPOINT_HOOK`）。設定 `.config` 時必須顯式 `--disable KSU_TRACEPOINT_HOOK --disable KSU_MANUAL_HOOK --enable KSU_SUSFS` 並開啟全部 10 項 `CONFIG_KSU_SUSFS_*`。
    - `BakaSU` 內建 `tools/susfs_compat.mk` 會於編譯期自動檢查並啟用 `SUSFS v2.4.0` 的 `selinux_hide` 手動 hook，無須額外打 `10_enable_susfs_for_ksu.patch`。
 
-#### (3) Run #2 實測驗證數據（[Run #48410527043](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/actions/runs/48410527043)）
+#### (3) Run #2 實測驗證數據（[Run #48410527043](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/actions/runs/48410527043)）
 
 - **總耗時**：26 分 51 秒（`ubuntu-24.04`，含 ThinLTO、CFI、DWARF5/BTF）。
 - **SUSFS 補丁套用**：`50_add_susfs_in_gki-android15-6.6.patch`（`d04eb3a`）對 28 個檔案 **0 fuzz、0 reject** 一次套用。
@@ -896,13 +896,13 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 1. **原始碼鐵證（`kernel/module/version.c: same_magic()`）**：當 `CONFIG_MODVERSIONS=y`（`has_crcs == true`）時，`same_magic()` 直接跳過第一個空白前的整個版本字串（如 `6.6.144-AmberKernelV3.3-g55e8c6fec6ce` vs `6.6.144-4k-g...`），僅比對空白後的旗標尾巴 `SMP preempt mod_unload modversions aarch64` 與每個匯入符號的 CRC；`scmversion` 亦不參與載入檢查。
 2. **Google ACK KMI 凍結率實測**：`EvolutionX 20261208` 所需的 3,597 個 `vmlinux` 符號中，有 **3,551 個（98.72%）** 位於 Google `android15-6.6` 凍結圖譜（`android/abi_gki_aarch64.stg`）內，且所有實質硬體驅動（觸控、顯示／AOD／ADFR、相機、GPU、WLAN、音訊、NFC、指紋、快充、UFS）全數在內。
-3. **三 ROM 純原生 defconfig 通刷實驗（[Run #48492927969](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/actions/runs/48492927969)）**：完全拿掉任何 ROM 的 `.config` 與 `LOCALVERSION`，僅用純 `LineageOS` 原生三段 defconfig（`gki_defconfig` + `vendor/sun_perf.config` + `vendor/oplus/sun_perf.config`，`UTS_RELEASE=6.6.144-4k`）編譯單一核心，對三套獨立 Android 17 ROM 實測結果全數 100.00% 過關：
+3. **三 ROM 純原生 defconfig 通刷實驗（[Run #48492927969](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/actions/runs/48492927969)）**：完全拿掉任何 ROM 的 `.config` 與 `LOCALVERSION`，僅用純 `LineageOS` 原生三段 defconfig（`gki_defconfig` + `vendor/sun_perf.config` + `vendor/oplus/sun_perf.config`，`UTS_RELEASE=6.6.144-4k`）編譯單一核心，對三套獨立 Android 17 ROM 實測結果全數 100.00% 過關：
    - **Evolution X 12.5**（`20261208`，`ThinLTO`＋`CONFIG_TLS=m`）：**3,597 / 3,597（100.00%，0 不符、0 缺失）**
    - **LineageOS 24.0 官方**（`20261208`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
    - **crDroid v13.1 官方**（`20261129`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
 4. **最終架構定案（雙組件解耦）**：
-   - **通用建置倉 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)**（`.github/workflows/build_universal.yml`）：移除所有單一 ROM 設定檔，固定以純 LineageOS 24 原生三段 defconfig ＋ `ThinLTO`（與 Google GKI、一加原廠及 EvoX 一致，手動觸發可切 `none`）並行建置 **四套 Root（`BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next`、`SukiSU-Nova`）＋ `WildKernels/GKI_KernelSU_SUSFS` 1:1 對齊的 `SUSFS (gki-android15-6.6)` 與 11 項 Kconfig**（含 `scripts/susfs_helpers.py` 單管理器與 `selinux_hide.c` 6.6+ 修補）；每路編完後由 `scripts/verify_multi_rom.py` 自動以 HTTP 206 Range 串流驗證 LineageOS 24.0、Evolution X、crDroid 三套最新官方包，全數同小版 100% 過關才聚合發布精簡格式 GitHub Release（Tag `<KVER>-<YYYYMMDD>`，每套 Root 對應單一 `AK3-*.zip` 資產，正文採短卡＋`<details>` 折疊區收錄詳細 CRC 與建置元件，完整報告與裸 `Image` 留存 Actions Artifact）。
-   - **跨專案通用上游監聽服務**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額與 15 分鐘 debounce 合併防洗版，且不綁定單一專案。目前為 `OP13_AOSP_BakaSU_SUSFS` 精準監聽 9 個實際進編譯樹的上游（`LineageOS/android_kernel_oneplus_sm8750`、`-modules`、`-devicetrees`、`Baka-SU/BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next` `dev-susfs`、`SukiSU-Nova/SukiSU-Nova` `builtin`、`gitlab:simonpunk/susfs4ksu`、`osm0sis/AnyKernel3`），任一有新提交即透過 `repository_dispatch`（`upstream-updated`）攜帶完整 `<old_sha> → <new_sha>` 與逐條 Commit 變更觸發發版。
+   - **通用建置倉 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)**（`.github/workflows/build_universal.yml`）：移除所有單一 ROM 設定檔，固定以純 LineageOS 24 原生三段 defconfig ＋ `ThinLTO`（與 Google GKI、一加原廠及 EvoX 一致，手動觸發可切 `none`）並行建置 **四套 Root（`BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next`、`SukiSU-Nova`）＋ `WildKernels/GKI_KernelSU_SUSFS` 1:1 對齊的 `SUSFS (gki-android15-6.6)` 與 11 項 Kconfig**（含 `scripts/susfs_helpers.py` 單管理器與 `selinux_hide.c` 6.6+ 修補）；每路編完後由 `scripts/verify_multi_rom.py` 自動以 HTTP 206 Range 串流驗證 LineageOS 24.0、Evolution X、crDroid 三套最新官方包，全數同小版 100% 過關才聚合發布精簡格式 GitHub Release（Tag `<KVER>-<YYYYMMDD>`，每套 Root 對應單一 `AK3-*.zip` 資產，正文採短卡＋`<details>` 折疊區收錄詳細 CRC 與建置元件，完整報告與裸 `Image` 留存 Actions Artifact）。
+   - **跨專案通用上游監聽服務**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額與 15 分鐘 debounce 合併防洗版，且不綁定單一專案。目前為 `OP13_AOSP_KernelSU_SUSFS` 精準監聽 9 個實際進編譯樹的上游（`LineageOS/android_kernel_oneplus_sm8750`、`-modules`、`-devicetrees`、`Baka-SU/BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next` `dev-susfs`、`SukiSU-Nova/SukiSU-Nova` `builtin`、`gitlab:simonpunk/susfs4ksu`、`osm0sis/AnyKernel3`），任一有新提交即透過 `repository_dispatch`（`upstream-updated`）攜帶完整 `<old_sha> → <new_sha>` 與逐條 Commit 變更觸發發版。
 
 #### (5) AOSP 17 / EvoX 新版更新標準流程（Zero-Context Runbook）
 
@@ -913,9 +913,9 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - 若要解出新版 ROM 的 `boot.img` 備份與確認核心小版號（`base_kver`）、ARB 底包與 `CONFIG_MODULE_SIG_FORCE`，可跑 `python scripts/extract_rom_target.py <NEW_ROM_ZIP> --dump-imgs D:\rom_update\imgs --tmp-dir D:\rom_update\tmp`（若尚未下載整包，亦可加 `--from-ota` 僅串流約 70 MB 檢核）。
    - 強制核對：`metadata[post-build]` 底包無降級（ARB 硬閘門）、`boot root markers: CLEAN`、`# CONFIG_MODULE_SIG_FORCE is not set`。
 2. **優先直接從 Releases 取用對應 `6.6.z` 通刷核心（免重編）**：
-   - 檢視 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/releases) 是否已有對應目標 `6.6.z` 的最新 Release，且 Release Notes 的多 ROM 驗證表顯示同小版 **100% PASS**。
-   - 若已有對應版本：直接 `gh release download <TAG> --repo hot-YUser/OP13_AOSP_BakaSU_SUSFS --dir D:\rom_update\kernel` 下載即可，**不需重跑 Actions**。
-   - 若尚無對應小版號（或需針對冷門 ROM 驗證）：觸發 `gh workflow run build_universal.yml --repo hot-YUser/OP13_AOSP_BakaSU_SUSFS`（必要時帶 `-f kernel_ref=<40碼SHA>` 或 `-f custom_rom_url=<URL>`），等 `CRC PASS` 與 Release 產出後再下載；若遇 `CRC FAIL` 則先以 `-f build_clean_baseline=true -f publish_release=false` 二分排查並停在硬閘門回報。
+   - 檢視 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 是否已有對應目標 `6.6.z` 的最新 Release，且 Release Notes 的多 ROM 驗證表顯示同小版 **100% PASS**。
+   - 若已有對應版本：直接 `gh release download <TAG> --repo hot-YUser/OP13_AOSP_KernelSU_SUSFS --dir D:\rom_update\kernel` 下載即可，**不需重跑 Actions**。
+   - 若尚無對應小版號（或需針對冷門 ROM 驗證）：觸發 `gh workflow run build_universal.yml --repo hot-YUser/OP13_AOSP_KernelSU_SUSFS`（必要時帶 `-f kernel_ref=<40碼SHA>` 或 `-f custom_rom_url=<URL>`），等 `CRC PASS` 與 Release 產出後再下載；若遇 `CRC FAIL` 則先以 `-f build_clean_baseline=true -f publish_release=false` 二分排查並停在硬閘門回報。
 3. **保留資料 Dirty Flash 更新系統＋補刷通刷核心**：
    - 保留目標 ROM 原廠 `boot.img` 為 `stock_boot.img` 急救備份。
    - 重啟進 Recovery（`adb reboot recovery`）→ **Apply update → Apply from ADB** → `adb sideload <NEW_ROM_ZIP>`（保留全部 App、資料、模組與 `fix-signal-oneplus13`）。
@@ -931,7 +931,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 ### 5. 日後維護的可能性完整分析
 
-建立 `OP13_AOSP_BakaSU_SUSFS` 雲端工作流後，未來整個裝置生命週期可能遇到的變化與對應劇本如下：
+建立 `OP13_AOSP_KernelSU_SUSFS` 雲端工作流後，未來整個裝置生命週期可能遇到的變化與對應劇本如下：
 
 #### 情境 1：Evolution X 每月常規 OTA 更新（同為 Linux `6.6.x`）【最高機率】
 

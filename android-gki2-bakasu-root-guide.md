@@ -19,7 +19,8 @@
 | 類別 | 專案 | 用途 | 構建來源原則 |
 | --- | --- | --- | --- |
 | 通用 GKI 核心 | [coolzyd9107/GKI_BakaSU_SUSFS](https://github.com/coolzyd9107/GKI_BakaSU_SUSFS) | 雲端編譯集成 BakaSU 與 SUSFS 的 GKI 2.0 核心 | Fork 至個人帳號後以 Actions 單獨編譯對應版本 |
-| 一加專用核心 | [huangdihd/OnePlus_BakaSU_SUSFS](https://github.com/huangdihd/OnePlus_BakaSU_SUSFS) | 一加機型專用 BakaSU + SUSFS 核心（不可用通用 GKI） | 直接自最新 Release 下載對應機型、OOS 與核心版本的 `AK3_OP*` 包 |
+| 一加專用核心（原廠 OOS） | [huangdihd/OnePlus_BakaSU_SUSFS](https://github.com/huangdihd/OnePlus_BakaSU_SUSFS) | 一加原廠 OxygenOS / ColorOS 專用 BakaSU + SUSFS 核心（不可用通用 GKI，也不可用於第三方 AOSP） | 直接自最新 Release 下載對應機型、OOS 與核心版本的 `AK3_OP*` 包 |
+| 一加 AOSP 自建核心 | [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS) | 針對 OnePlus 13 第三方 AOSP ROM（如 Evolution X 12.5）雲端編譯內建 BakaSU + SUSFS v2.4.0 核心並自動比對全量 KMI / CRC | 依目標 ROM 更新 `.config` 與符號表後觸發 Actions（詳見第三節情境 C 與第十二節） |
 | Root 管理器 | [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU) | 管理 Root 權限與 `ksud` CLI | 優先取 `main` 分支最新 `Build Manager` CI 產物 |
 | 掛載元模組 | [Hybrid-Mount/meta-hybrid_mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) | KernelSU 掛載元模組（OverlayFS） | 優先取最新 Commit 對應 Release / CI 產物 |
 | 隱藏核心層 | [sidex15/susfs4ksu-module](https://github.com/sidex15/susfs4ksu-module) | SUSFS 使用者態控制模組與 `ksu_susfs` | 優先取預設分支最新 `Build and Release` CI 產物 |
@@ -107,7 +108,7 @@ gh run download $runId --repo <YOUR_USER>/GKI_BakaSU_SUSFS --dir D:\android_root
 
 下載目錄 `D:\android_root\kernel\artifact\BakaSU_kernel-*\` 內含編譯完成的核心 `Image` 與 `tools\magiskboot`。
 
-### 情境 B：一加（OnePlus）裝置（使用 `huangdihd/OnePlus_BakaSU_SUSFS` 專用核心）
+### 情境 B：一加（OnePlus）原廠 OxygenOS / ColorOS 裝置（使用 `huangdihd/OnePlus_BakaSU_SUSFS` 專用核心）
 
 一加機型不可混用通用 GKI 核心，改從 [huangdihd/OnePlus_BakaSU_SUSFS](https://github.com/huangdihd/OnePlus_BakaSU_SUSFS) 最新 Release 直接下載對應機型、OxygenOS / ColorOS 大版本與核心版本號的 `AK3_OP*` 包（例：`AK3_OP13_OOS16_android15-6.6.118_BakaSU_35259_SuSFS_v2.4.0.zip`）：
 
@@ -116,6 +117,10 @@ $opTag = (gh api repos/huangdihd/OnePlus_BakaSU_SUSFS/releases/latest | ConvertF
 New-Item -ItemType Directory -Force -Path D:\android_root\kernel | Out-Null
 gh release download $opTag --repo huangdihd/OnePlus_BakaSU_SUSFS --pattern "AK3_<MODEL>_OOS<VER>_*<KERNEL_VER>*.zip" --dir D:\android_root\kernel --clobber
 ```
+
+### 情境 C：一加（OnePlus）第三方 AOSP ROM（如 OnePlus 13 Evolution X 12.5，自建雲端編譯＋全量 KMI / CRC 驗證）
+
+第三方 AOSP ROM（Evolution X、LineageOS 等）的核心架構與原廠 OxygenOS / ColorOS 完全不同，既無法使用通用 GKI（核心內建數十項 OPLUS 硬體驅動），也無法使用 `huangdihd` 等針對 OnePlusOSS `6.6.118` 編譯的原廠核心包。此情境改採 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS) 雲端工作流，基於 `LineageOS/android_kernel_oneplus_sm8750`（`lineage-24.0`）整合最新版 `BakaSU` 與 `SUSFS v2.4.0`，並於上機前以自動化腳本核對目標 ROM 全部 `.ko` 模組的 `vermagic` 與符號 CRC。完整的前因後果、路線評估、操作細節與日後維護分析見第十二節。
 
 ---
 
@@ -722,3 +727,211 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 ## 十一、收尾（選用）
 
 全部指標確認通過後，若不再需要電腦端 ADB 使用 Root，可在 BakaSU 管理器「超級使用者」頁面關閉 **Shell（`com.android.shell`）** 授權。
+
+---
+
+## 十二、第三方 AOSP ROM 核心自建專章（OnePlus 13 Evolution X 12.5 完整決策、實戰與維護分析）
+
+本節記錄 OnePlus 13（代號 `dodge`，陸版 `PJZ110` 硬體 `ro.boot.prjname=23821` 刷轉國際版 `CPH2653`）從原廠 OxygenOS 16 跨系統規劃刷入 **Evolution X 12.5（Android 17，SDK 37）** 時，解決「現成核心全面不相容」難題的完整脈絡、工程評估、實戰操作與長期維護劇本。
+
+### 1. 前因後果：從換裝 Evolution X 12.5 到雙重不相容現實
+
+#### (1) `20261206` 誤包事件與 `20261208` 熱更新查驗
+
+跨系統前針對官方發布的兩版刷機包做純記憶體只讀拆包與 `Evolution-X/OTA`（`cnb/builds/dodge.json`）雜湊核對，取得以下實證事實：
+
+| 比對項目 | `EvolutionX-17.0-20261206-dodge-12.5-Official.zip` | `EvolutionX-17.0-20261208-dodge-12.5-Official.zip` |
+| --- | --- | --- |
+| 檔案大小 | `5,358,020,613` bytes | `5,359,334,162` bytes |
+| SHA256 | `777ad89cf25c90bc069e50c41932f1d1a05e35a581715642dc442f032a2cb089` | `c881e179f754a7609f4fb366e2eaf74c9ad72745d6388523f94c897dcbba0161` |
+| 底層韌體（31 分區） | `V.R4T3.3a5f42a-1481288-1481284`（`CPH2653EEA` 16.0.10.600） | 與 `20261206` 逐位元一致（與現有 OOS 16 同版，**無 Anti-Rollback 降級變磚風險**） |
+| `boot` 核心版本 | `6.6.144-AmberKernelV3.3-g538eb9ee74f9`（37,906,944 bytes） | `6.6.144-AmberKernelV3.3-g55e8c6fec6ce`（37,775,872 bytes） |
+| 核心 Root / SUSFS | 維護者 `osm1019` 漏移 Root 環境：內建 `v4.2.0-rc3-8770c7e3-dirty@ReSukiSU`（即 BakaSU）＋ `SUSFS v2.3.0` | **完全清淨**（`KernelSU`、`ksu_`、`susfs` 標記皆為 0） |
+| `init_boot` ramdisk | 標準 AOSP 37 個 cpio 條目 | 標準 AOSP 37 個 cpio 條目（無殘留 `ksud` 或啟動腳本） |
+| 其餘 14 分區差異 | 基準版 | `vendor_dlkm` 增大 1.68 MB、`odm` 增大 217 KB（含實質裝置樹修正，非僅移除 Root） |
+
+#### (2) 名詞釐清：為何必走 Built-in 內建模式（非 LKM）
+
+討論初期曾出現「指定 BakaSU + SUSFS，又要 LKM」的表述衝突，拆解技術邊界後確立前提：
+
+1. 先前 Pixel 8a 與 OnePlus 13（OOS 16）皆採 **Built-in 內建核心模式**（替換 `boot.img`、`init_boot` 維持原廠、`lsmod` 零 `ksu` 模組），並未使用 LKM。
+2. **SUSFS 無法以 LKM 模式運作**：SUSFS 直接修補 Linux 核心原始碼（`fs/namei.c`、`fs/namespace.c`、`fs/stat.c`、`security/selinux/hooks.c` 等 28 個檔案），必須直接編入 `boot.img` 核心映像。
+3. **`20261208` 亦無法載入通用 GKI LKM**：其核心使用自訂 `AmberKernelV3.3` 版本字串與編譯設定，通用預編譯 `kernelsu.ko` 會直接被 `vermagic` 檢查擋下。
+
+#### (3) 為何所有公開社群核心皆無法直用
+
+解開 `20261208` 核心內嵌的 `IKCFG`（8,779 行 `.config`）、`vendor_boot`、`vendor_dlkm`、`system_dlkm`，並盤點全網主流專案與維護者 `osm1019` 全部 143 個 GitHub 倉庫後，確認三大阻礙：
+
+| 來源類別 | 代表專案 | 無法用於 Evolution X 12.5（`20261208`）的具體原因 |
+| --- | --- | --- |
+| 通用 GKI 建置器 | `coolzyd9107/GKI_BakaSU_SUSFS` | `20261208` `boot` 將 **35 項一加硬體驅動直接編進核心（`=y`）**（`OPLUS_CHARGER`、`VOOCPHY_SC8517`、`AW_HAPTIC`、`OPLUS_QCOM_UFS_DRIVER` 等），純 GKI 缺乏這些內建驅動。 |
+| 一加原廠 OOS 核心建置器 | `huangdihd/OnePlus_BakaSU_SUSFS`、`LingLuo17/OnePlus_KernelSU_SUSFS`、`Bouteillepleine/OnePlus-BakaSu_NMS`、`Numbersf/Action-Build`、`ox1d3x3/Op13_Susfs_kernel`、`cctv18`、`qdykernel`、`nikitos4683` | 全部基於原廠 OnePlusOSS `6.6.118`（OOS / ColorOS 專屬）。Evolution X 12.5 使用 `6.6.144` 與 993 支鎖死於 `vermagic=6.6.144-AmberKernelV3.3-g55e8c6fec6ce SMP preempt mod_unload modversions aarch64` 的 AOSP 驅動模組，混刷會導致觸控、Wi-Fi、指紋失效或無法開機。 |
+| ROM 維護者公開倉庫 | `osm1019/kernel_oneplus_sm8750`、`osm1019/kernel_oneplus_sm8750-modules`、`osm1019/kernel_oneplus_sm8750-devicetrees`、`Evolution-X-Devices/kernel_oneplus_sm8750` | 1. 倉庫沒有 `.github/workflows`。<br>2. `Evolution-X-Devices` 下三倉為空倉；`osm1019` 公開最新分支 `16.2` 停留在 `2026-09-17`（`6.6.139` / AmberKernel v3.2 / Android 16.2），未推送 Android 17 的 `AmberKernelV3.3`（`6.6.144`）。<br>3. `osm1019` 9 月版的 `sm8750-modules` 已落後 LineageOS `lineage-24.0` 在 10 至 11 月更新的 Camera、GPU、Synx、WLAN、Display（LHBM）、Audio、NFC（`CPH2653_16.0.1.304`）驅動，硬拿舊版編譯會與 Android 17 `vendor` HAL 脫節。 |
+| 混刷 `20261206` 的 `boot` | 將誤包版 `boot` 配 `20261208` 其餘分區 | 兩包 `vermagic` 尾碼不同（`g538eb9ee74f9` vs `g55e8c6fec6ce`），單換 `boot` 會讓 `20261208` 全部 `.ko` 驅動被核心拒絕載入。 |
+
+---
+
+### 2. 決策考量與候選路線評估
+
+排除所有失效方案後，實際可行的路線收斂為四個選項：
+
+| 候選路線 | 核心做法 | 優點 | 缺點與風險 | 評估結果 |
+| --- | --- | --- | --- | --- |
+| **路線 A：直刷 `20261206` 誤包整包** | 直接使用維護者誤留的 Built-in `BakaSU + SUSFS v2.3.0` | 零編譯、零驅動相容風險 | 1. 缺少 `20261208` 的 `vendor_dlkm` / `odm` 修正。<br>2. SUSFS 停留在舊版 `v2.3.0`。<br>3. 下一次 Evolution X OTA 就會覆蓋回無 Root 核心，問題只是延後。 | 捨棄（治標不治本） |
+| **路線 B：基於 LineageOS `lineage-24.0` 自建雲端工作流** | 以公開上游 `LineageOS/android_kernel_oneplus_sm8750`（`6.6.144`）＋ 最新 `BakaSU main` ＋ `SUSFS v2.4.0` 於 GitHub Actions 自編 | 1. 取得最新 **BakaSU + SUSFS v2.4.0**（無需降級回 SukiSU）。<br>2. 日後每次 ROM 更新可重複執行。<br>3. 可依「事前全量 CRC 驗證」決定走 **架構 B2（單換 `boot`）** 或 **架構 B1（連模組全編）**。 | 前期需要建立 CI 工作流與符號驗證腳本。 | **採用** |
+| **路線 C：等待社群釋出 AOSP 核心** | 刷乾淨 `20261208`，等候 Telegram / XDA 出現對應核心包 | 免自行維護編譯環境 | 公開社群長期集中於原廠 OOS 16，無明確時程且受制於他人是否跟進 Android 17 更新。 | 捨棄（不可控） |
+| **路線 D：改用無 SUSFS LKM 或不 Root** | 僅修補 `init_boot` 或全靠 Evolution X 內建 `TrickyStore + PIF` | 零核心改動 | 1. 失去 SUSFS 核心層隱藏，面對 `userdebug` 偵測與嚴格銀行 App 防護力下降。<br>2. 陸版硬體若無訊號仍須 Root 掛載 `fix-signal-oneplus13`，且 6 個既有 LSPosed 模組需要完整 Zygisk + Root 環境。 | 捨棄（不符合終極目標） |
+
+#### 決定路線 B 內部架構的關鍵技術槓桿
+
+解析 `20261208` 的 `evo_20261208.config` 發現三個決定性事實，讓架構 B2（僅替換 `boot`）從「盲刷賭博」變成「可事前算清的數學驗證」：
+
+1. **未強制模組簽章驗證**：`.config` 雖設 `CONFIG_MODULE_SIG=y`，但明確為 **`# CONFIG_MODULE_SIG_FORCE is not set`** 與 **`# CONFIG_MODULE_SIG_ALL is not set`**，載入原版 `.ko` 時核心不會因編譯金鑰不同而拒載。
+2. **模組相容性完全由兩項靜態條件決定**：開啟 `CONFIG_MODVERSIONS=y` 與 `CONFIG_ASM_MODVERSIONS=y` 後，核心載入每支 `.ko` 前只檢查兩道關卡：`vermagic` 字串完全相符，以及 `.ko` 內 `__versions` 區段列出的每一個符號 CRC 與新核心 `vmlinux.symvers` 完全相符。
+3. **上游與編譯器高度對齊**：
+   - `LineageOS/android_kernel_oneplus_sm8750`（`lineage-24.0`）正好同為 **`6.6.144`**，其三段 defconfig（`gki_defconfig` + `vendor/sun_perf.config` + `vendor/oplus/sun_perf.config`）共 1,257 個顯式選項中，有 **1,253 個與 `evo_20261208.config` 完全一致**。
+   - Google AOSP 官方 `main-kernel-2026` 公開提供與 `20261208` 完全相同的編譯器 **`clang-r596125`（`clang 22.0.2` / `LLD 22.0.2`）**，且 Ubuntu 24.04 內建的 `dwarves` 套件正好是相同的 **`pahole 1.25`**（`CONFIG_PAHOLE_VERSION=125`）。
+   - `simonpunk/susfs4ksu`（`gki-android15-6.6`, `v2.4.0`）的 `50_add_susfs_in_gki-android15-6.6.patch` 僅修改 `.c` 檔、未更動任何核心公開標頭檔的結構體佈局（善用 GKI `ANDROID_KABI_RESERVE`），先天具備保留 GKI KABI CRC 的設計。
+
+---
+
+### 3. 兩階段計畫設計與最終選擇
+
+基於上述事實，將路線 B 拆為零風險的兩階段推進，先在雲端用數據拍板，完全不觸碰實機：
+
+- **階段一（架構 B2 試探：單編 `boot`＋全量 CRC 驗證）**
+  1. 從 `20261208` 擷取真實 `.config` 與全部 993 支 `.ko` 模組的符號 CRC 清單。
+  2. 在個人帳號建立獨立倉庫 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)，以 `LineageOS` `lineage-24.0`（`6.6.144`）＋ `clang-r596125` ＋ `BakaSU main` ＋ `SUSFS v2.4.0` 編譯單一 `Image` 與 `vmlinux.symvers`，鎖死 `UTS_RELEASE` 為 `6.6.144-AmberKernelV3.3-g55e8c6fec6ce`。
+  3. 透過自動化腳本 `scripts/verify_crc.py` 逐一比對所有必需符號 CRC；**唯有 100% 吻合才打包 `AnyKernel3` 刷入包**。
+- **階段二（架構 B1 備援逃生閥，僅在階段一檢出任何 CRC 不符時啟動）**
+  - 一旦自動化比對發現哪怕 1 個符號缺失或 CRC 偏移，立即於同一倉庫擴充編譯 `LineageOS/android_kernel_oneplus_sm8750-modules`（`lineage-24.0`），並從 `osm1019/kernel_oneplus_sm8750-modules`（`16.2`）移植 4 項關鍵硬體補丁（`adfr_min_fps` LTPO、`oplus_ofp` AOD 亮度 `0x81`、PWM DBV 遲滯防過流、充電器 `cool_down`），整組產出 `boot` + `vendor_boot` + `system_dlkm` + `vendor_dlkm`。
+
+**最終選擇**：階段一實測繳出 **3,597 / 3,597（100.00%）全數吻合、0 不符、0 缺失**，直接定案採用 **架構 B2（單換 `boot` 核心＋保留原版全部 993 支 `.ko` 驅動）**，免啟動階段二。此選擇同時達成三項優勢：拿到最新 `BakaSU + SUSFS v2.4.0`、100% 原封不動保留 `osm1019` 對螢幕／AOD／充電／相機的所有私有驅動調校、以及極低的後續維護成本。
+
+---
+
+### 4. 階段一實戰操作與踩坑實錄
+
+#### (1) 本機只讀萃取 `.config` 與全量 993 支 `.ko` 符號表
+
+1. **還原真實 `.config`**：自 `EvolutionX-17.0-20261208-dodge-12.5-Official.zip` 內 `payload.bin` 記憶體提取 `boot`，解壓內嵌 `IKCFG_ST..IKCFG_ED` 取得完整 8,779 行 `evo_20261208.config`。
+2. **解出全部 `.ko`（含 EROFS 踩坑解法）**：
+   - `vendor_boot` 為 Boot Header v4 內嵌 LZ4 legacy cpio ramdisk，直接解壓得 **399 支 `.ko`**。
+   - `vendor_dlkm`（61.86 MB）與 `system_dlkm`（7.66 MB）為帶 AVB 尾端的壓縮 **EROFS**（magic `0xe0f5e1e2`）。Windows 端 `7z` 開啟會誤將偏移 `4096` 的 `NOTICE.xml.gz` 當作整檔 gzip 導致報錯失敗。
+   - **正解**：利用 Windows 內建 WSL2 核心原生支援的 `erofs` 模組（`CONFIG_EROFS_FS=m`、`CONFIG_EROFS_FS_ZIP=y`），以 `wsl.exe -u root -- mount -t erofs -o loop,ro <img_path> <mnt>` 直接唯讀掛載，完整掃描出 `vendor_dlkm` **499 支 `.ko`** 與 `system_dlkm` **95 支 `.ko`**。
+3. **分離 `vmlinux` 必需符號與跨模組符號**：
+   - 掃描全部 **993 支 `.ko`** 的 ELF `__versions`（匯入符號與 CRC）、`.modinfo`（`vermagic`）與 `__ksymtab_strings`（模組自身匯出符號）。
+   - 全量匯入唯一符號共 **5,682 個**（0 衝突），扣除由其他 `.ko` 互相匯出的 **2,085 個**，真正必須由 `vmlinux` 提供的符號共 **3,597 個**，且 **`oplus_*` 符號需由 `vmlinux` 匯出的數量為 0**（26 個 `oplus_*` 符號全屬模組間互匯）。
+
+#### (2) 雲端工作流建置（`hot-YUser/OP13_AOSP_BakaSU_SUSFS`）與兩個關鍵修正
+
+建立倉庫 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)，包含 `configs/evo_20261208.config`、`data/evo_20261208_required_crcs.json`、`scripts/verify_crc.py` 與 `.github/workflows/build_stage1.yml`，過程中排除兩處底層陷阱：
+
+1. **兄弟倉庫相對軟連結相依（Run #1 踩坑與修復）**：
+   - 僅拉取 `android_kernel_oneplus_sm8750` 執行 `make olddefconfig` 時失敗：`drivers/base/Kconfig:245: can't open file "drivers/base/kernelFwUpdate/Kconfig"`。
+   - 根因：LineageOS `sm8750` 核心透過相對軟連結（`../../../sm8750-modules/oplus/kernel/...`）直接把 OPLUS 內建驅動接進核心樹。
+   - 解法：比照 `android_device_oneplus_sm8750-common/lineage.dependencies` 的目錄結構，在同一父層（`$RUNNER_TEMP/kernel/oneplus/`）並列拉取 `sm8750`、`sm8750-modules`、`sm8750-devicetrees` 三倉，並與下載 `clang-r596125` 同步執行節省時間。
+2. **鎖死 `UTS_RELEASE` 防止尾端自動附加 `+` 號**：
+   - 查閱 Linux 6.6 `scripts/setlocalversion` 確認：即使關閉 `CONFIG_LOCALVERSION_AUTO`，只要環境變數 `LOCALVERSION` 未設定，修改過的核心樹仍會在版本字串尾端補上 `+`（造成 `vermagic` 失配）。
+   - 解法：`.config` 設 `CONFIG_LOCALVERSION="-AmberKernelV3.3-g55e8c6fec6ce"` 且 `--disable LOCALVERSION_AUTO`，並在每次 `make` 參數明確帶入 `LOCALVERSION=""`，編譯前先強制斷言 `make -s kernelrelease` 與目標字串完全相同。
+3. **BakaSU 與 SUSFS v2.4.0 Kconfig 互斥鎖定**：
+   - `Baka-SU/BakaSU`（`main`）在 `kernel/Kconfig` 將 `KSU_TRACEPOINT_HOOK`、`KSU_MANUAL_HOOK` 與 `KSU_SUSFS` 置於同一 `choice` 區塊（預設 `KSU_TRACEPOINT_HOOK`）。設定 `.config` 時必須顯式 `--disable KSU_TRACEPOINT_HOOK --disable KSU_MANUAL_HOOK --enable KSU_SUSFS` 並開啟全部 10 項 `CONFIG_KSU_SUSFS_*`。
+   - `BakaSU` 內建 `tools/susfs_compat.mk` 會於編譯期自動檢查並啟用 `SUSFS v2.4.0` 的 `selinux_hide` 手動 hook，無須額外打 `10_enable_susfs_for_ksu.patch`。
+
+#### (3) Run #2 實測驗證數據（[Run #48410527043](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS/actions/runs/48410527043)）
+
+- **總耗時**：26 分 51 秒（`ubuntu-24.04`，含 ThinLTO、CFI、DWARF5/BTF）。
+- **SUSFS 補丁套用**：`50_add_susfs_in_gki-android15-6.6.patch`（`d04eb3a`）對 28 個檔案 **0 fuzz、0 reject** 一次套用。
+- **編譯核心標記**：
+  - `Linux version 6.6.144-AmberKernelV3.3-g55e8c6fec6ce (build-user@build-host) (... clang version 22.0.2 ...)`
+  - `BakaSU` 版本碼 `35307`（`v4.2.0-rc3-dca70aef`，二進位命中 402 次）
+  - `SUSFS v2.4.0`（二進位命中 251 次，`selinux_hide` 啟用）
+  - `Image` 大小 `38,234,624` bytes（較原版增加約 458 KB，遠低於 96 MB `boot` 分區上限，ARM64 header `ARMd` 正常）
+- **KMI / CRC 驗證結果**：
+  - `UTS_RELEASE`：`6.6.144-AmberKernelV3.3-g55e8c6fec6ce`（**MATCH**）
+  - 新核心匯出符號總數：`16,726`
+  - 目標 ROM 必需 `vmlinux` 符號匹配：**`3,597 / 3,597`（100.00%）**，CRC 不符 **0**，缺失 **0**。
+- **產出刷入包**：`AnyKernel3-OP13-EvoX-20261208-BakaSU-SUSFS-CRC_PASS-2.zip`（18.48 MB）與原始 `Image`。
+- **`.config` 全量 diff 審計**：8,779 行中除 `LOCALVERSION` 與 BakaSU/SUSFS 開關外，僅移除 3 項非驅動相依的 AmberKernel 專屬項目（`CONFIG_BOEFFLA_WL_BLOCKER`、`CONFIG_MODULE_SCMVERSION`、`CONFIG_ZRAM_AUTO_SIZE`）。
+
+#### (4) 實機上機操作檢核表（跨系統刷入與還原步驟）
+
+> 執行本步驟前，手機端個人資料必須完整備份（跨系統強制 Format Data）。
+
+1. **刷前從 OxygenOS 16 拉出專屬備份**：
+   - 備份個人相片、聊天紀錄與 2FA 驗證器。
+   - 備份陸版硬體訊號修復模組 `fix-signal-oneplus13`（內含已修補的 `oplusstanvbk.img`）。
+   - 備份既有 6 個 LSPosed 模組 APK 與設定。
+2. **依官方規範刷入 Evolution X 12.5（`20261208`）**：
+   - 從 `EvolutionX-17.0-20261208-dodge-12.5-Official.zip` 提取 `boot`、`dtbo`、`init_boot`、`vbmeta`、`vendor_boot`、`recovery`（另保留一份 `stock_20261208_boot.img` 當急救退路）。
+   - 以 Fastboot 刷入上述初始分區並進入 **Evolution X Recovery**（勿使用舊版 `OrangeFox-R12.0_2-dodge` 硬刷 Android 17 動態分區），執行 **Format Data** 後透過 `adb sideload EvolutionX-17.0-20261208-dodge-12.5-Official.zip` 刷入系統。
+3. **刷入自建 BakaSU + SUSFS v2.4.0 核心**：
+   - 方式一（Fastboot，最利回退）：以 `magiskboot` 將 `stock_20261208_boot.img` 內的核心替換為本次編出的 `Image` 重打包為 `boot_bakasu_susfs.img`，執行 `fastboot flash boot boot_bakasu_susfs.img`（遇異常刷回 `stock_20261208_boot.img` 即可秒恢復）。
+   - 方式二（Recovery）：直接刷入 `AnyKernel3-OP13-EvoX-20261208-BakaSU-SUSFS-CRC_PASS-2.zip`。
+4. **首次開機後的 AOSP 專屬必做處置**：
+   - **關閉 ROM 內建偽裝（防衝突）**：進入 **設定 → Evolver → 偽裝（Miscellaneous / Spoofing）**，關閉 Evolution X 預設開啟的內建 `TrickyStore`、`Play Integrity Fix`（若改用 `GPhotosUnlimited` 模組，同步關閉內建相簿偽裝）。
+   - **還原陸版硬體訊號**：安裝 BakaSU 管理器並授權 Root；若出現無訊號／雙 X，刷入備份的 `fix-signal-oneplus13` 重開機（僅依賴其 `post-fs-data.sh` 掛載 `oplusstanvbk.img`，**不可執行**給 OOS 15 用的防卡米 Action）。原本 OOS 用的 `enable-wifi-7` 模組在 AOSP 不需安裝。
+   - **部署全套認證模組並驗收**：依本指南第六至九節依序裝回 `Hybrid-Mount`、`susfs4ksu-module`（對應 `v2.4.0`，執行 Action 前務必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）、`ZygiskNext`、`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`、`PlayIntegrityFork`（第三方 ROM 與 `userdebug` 建置務必保留 PIFork）、原版 `LSPosed v2.2.2` 與原本 6 個 Xposed 模組，逐項驗收四項終極目標。
+
+---
+
+### 5. 日後維護的可能性完整分析
+
+建立 `OP13_AOSP_BakaSU_SUSFS` 雲端工作流後，未來整個裝置生命週期可能遇到的變化與對應劇本如下：
+
+#### 情境 1：Evolution X 每月常規 OTA 更新（同為 Linux `6.6.x`）【最高機率】
+
+- **變化本質**：OTA 會連同 `boot` 覆蓋為新版乾淨核心，`vermagic` 的 sublevel（如 `6.6.144` → `6.6.148`）與 commit SHA 會改變。
+- **標準作業流程**：
+  1. 下載新版 Evolution X 完整 ZIP（或在手機 OTA 重開前先解包），跑一次萃取腳本更新倉庫裡的 `configs/evo_*.config` 與 `data/evo_*_required_crcs.json`，填入新版 `localversion` 並觸發 `build_stage1.yml`（約 25 分鐘）。
+  2. 核對工作流自動產出的 `crc_report.txt`：
+     - **若 `CRC 100% PASS`**：刷完系統更新後直接補刷新的 `boot` / `AnyKernel3` 即可，所有模組與資料無損延續。
+     - **若 LineageOS 公開 `HEAD` 比 Evolution X 打包日超前數天（例如 LineageOS 已跳 `6.6.148` 而 EvoX 停在 `6.6.144`）**：查詢 `LineageOS/android_kernel_oneplus_sm8750` 歷史紀錄，在工作流改為 checkout 對應 `6.6.144` 的特定 commit SHA（而非盲追分支頂端），即可精準對齊版本並重獲 100% CRC 通過。
+
+#### 情境 2：`osm1019` 未來公開 `AmberKernelV3.x` / Android 17 原始碼【最理想利多】
+
+- **變化本質**：若 `osm1019` 之後把 `cnb` / Android 17 分支推上 GitHub（或補齊 `Evolution-X-Devices/kernel_oneplus_sm8750`）。
+- **應對方式**：直接把 `build_stage1.yml` 的 `KERNEL_REPO` 與 `KERNEL_BRANCH` 改指維護者公開倉即可；不僅能消除與 LineageOS 上游的時間差，連 `BOEFFLA_WL_BLOCKER`、`ZRAM_AUTO_SIZE` 等私人微調也能一併編回，維護成本降到最低。
+
+#### 情境 3：某次 ROM 更新後，階段一 CRC 比對出現不符（`CRC FAIL`）【必備診斷與升級預案】
+
+- **第一步：100% 定位元兇（利用內建基準開關）**
+  - 在 GitHub Actions 手動觸發 `build_stage1.yml` 並勾選 **`build_clean_baseline=true`**（不整合 BakaSU 與 SUSFS，純編 LineageOS 基準核心）：
+    - **純基準 `PASS`、加上 SUSFS 才 `FAIL`**：代表新版 SUSFS 補丁更動了某個核心結構體欄位、破壞 GKI KABI。解法為暫時將 `SUSFS_REPO` 釘回前一個穩定 commit，或修正補丁改用 `ANDROID_KABI_RESERVE` 保留位。
+    - **純基準就 `FAIL`**：代表 `osm1019` 在私版核心更動了影響符號簽名的公開標頭檔／資料結構、開啟了改變符號表的 Kconfig（如 `CONFIG_TRIM_UNUSED_KSYMS`），或是更換了主版號編譯器。先看 `crc_report.txt` 確認差異符號與編譯器版本（比對新舊 `CONFIG_CC_VERSION_TEXT`），無法靠調齊編譯器與 commit 解決時，即進入第二步。
+- **第二步：啟動階段二（架構 B1 全量配套編譯）**
+  - 在同一倉庫新增 `build_stage2.yml`，使用已拉齊的 `LineageOS/android_kernel_oneplus_sm8750-modules`（`lineage-24.0`）一併編譯全部外部驅動並套入 `osm1019` 的 4 項顯示／充電補丁，整組替換 `boot`、`vendor_boot`、`system_dlkm` 與 `vendor_dlkm`（同時確認 `vbmeta` 驗證停用旗標 `--flags 3`）。雖然每次更新改刷 4 個分區略為繁瑣，但永遠不會陷入無解死局。
+
+#### 情境 4：僅 BakaSU 或 SUSFS 更新（如 `SUSFS v2.5.0`），ROM 維持不變【免刷系統快速升級】
+
+- **優勢**：`configs/`、`data/` 與 `localversion` 一字不改，直接到 GitHub Actions 按 **Run workflow** 即可拉取最新 `BakaSU main` 與 `susfs4ksu` 重編單一核心並自動驗 CRC，確認 `PASS` 後單刷 `boot` 並更新手機端 `susfs4ksu-module` 即可，不動系統與資料。
+- **潛在風險與解法**：當 `LineageOS` 合併較新的 Linux 6.6 LTS 安全修補，而 `simonpunk/susfs4ksu` 尚未同步上下文時，`patch` 可能在個別檔案（如 `fs/namespace.c`、`security/selinux/hooks.c`）產生 hunk reject。工作流已設 fail-fast，會在第 4 分鐘內停止並上傳 `rejects/*.rej` 產物；人工對照 `.rej` 調整補丁並放進倉庫 `patches/` 目錄覆蓋套用即可。
+
+#### 情境 5：跨 Android 大版本升級（Android 17 → Android 18 / `lineage-25.0`）
+
+- **架構判斷**：Snapdragon 8 Elite（`sm8750`）屬 Android 15 隨附 `android15-6.6` GKI 平台，整個晶片支援週期通常維持在 `6.6.x` 核心大版（不會跳升 `6.12`+），主要變動為 LineageOS 分支名稱（`lineage-25.0`）與 AOSP Clang 主版號（如 `main-kernel-2027` 內的下一代 `clang-r*`）。
+- **維護動作**：從新 ROM `IKCFG` 讀出新版 `CONFIG_CC_VERSION_TEXT`，更新工作流中的 `KERNEL_BRANCH` 與 `CLANG_URL`，再重跑萃取與階段一 CRC 驗證即可平滑過渡。
+
+#### 情境 6：ROM 編譯政策收緊（開啟 `CONFIG_MODULE_SIG_FORCE=y` 或關閉 `CONFIG_IKCONFIG`）
+
+- **若未來開啟 `CONFIG_MODULE_SIG_FORCE=y`**：核心會強制驗算模組簽章金鑰，單換 `boot.img` 必定無法載入原廠 `.ko`，此時架構 B2 正式失效，須直接切換至階段二（架構 B1）讓核心與全部 `.ko` 共用同一次編譯產生的臨時簽章金鑰。
+- **若未來移除 `CONFIG_IKCONFIG=y`**：無法再從 `boot.img` 直接抽出 `.config`，改為在工作流直接執行 `make gki_defconfig vendor/sun_perf.config vendor/oplus/sun_perf.config` 作為基準設定，再以 `verify_crc.py` 驗證符號一致性。
+
+#### 情境 7：日後想降低維護工時的退路選項
+
+若未來不願每月花 25 至 30 分鐘隨 ROM 重跑一次 Actions，始終保有三條清晰退路：
+
+1. **轉用社群現成 AOSP 核心**：若日後 `osm1019` 或 XDA 社群釋出穩定維護的 OnePlus 13 Android 17+ BakaSU + SUSFS 預編譯包，可直接切換接手。
+2. **退回無 Root 靠 ROM 內建偽裝**：僅刷乾淨官方 Evolution X 並將 Keybox 匯入內建 `TrickyStore`（前提：陸版硬體在該版 ROM 不靠 Root 模組也能正常通電話，且願意放棄 6 個 LSPosed 模組）。
+3. **刷回原廠 OxygenOS**：重新切回第三節情境 B（`huangdihd/OnePlus_BakaSU_SUSFS` 現成 Release），完全免除自行編譯核心與驗 CRC 的步驟。
+
+#### 日後維護決策速查表
+
+| 觸發事件 | 是否需重編核心？ | 預估耗時 | 關鍵檢核點 |
+| --- | --- | --- | --- |
+| Keybox 到期（每 10–14 天） | **否** | 1 分鐘 | `Tricky Addon` WebUI 匯入新 Keybox（熱載入免重開） |
+| PIF 指紋到期（每 4–6 週） | **否** | 2 分鐘 | 執行 `PlayIntegrityFork` Action 並同步 `Tricky Addon` 預設策略 3 格日期 |
+| 僅 BakaSU / SUSFS 小更新 | **是（一鍵重跑）** | 25 分鐘 CI + 2 分鐘刷 `boot` | 確認 `susfs_patch` 無 reject、`CRC 100% PASS`、手機端同步更新 `susfs4ksu-module` |
+| Evolution X 每月安全更新（`6.6.x`） | **是（更新 config/CRC 後重跑）** | 5 分鐘萃取 + 25 分鐘 CI + 5 分鐘刷機 | 確認 `vermagic` 一致、必要時釘住對應 sublevel 的 LineageOS commit；`PASS` 則單刷 `boot`，`FAIL` 則跑 `build_clean_baseline` 查因 |
+| Android 跨大版更新（如 A17 → A18） | **是（同步分支與 Clang）** | 15 分鐘調整 + 25 分鐘 CI | 依新 ROM `IKCFG` 同步 `CLANG_URL`、`KERNEL_BRANCH` 與 `CONFIG_MODULE_SIG_FORCE` 狀態 |
+| 階段一持續 `CRC FAIL` 或開啟 `MODULE_SIG_FORCE` | **是（升級至階段二）** | 首次建置 ~1 小時，之後 ~35 分鐘 CI | 啟動架構 B1 連同 `sm8750-modules` 配套編譯並移植 `osm1019` 顯示／充電補丁 |

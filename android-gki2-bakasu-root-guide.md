@@ -898,9 +898,13 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - 連線 ADB 確認目前系統、核心與槽位：`adb shell "uname -r; getprop ro.build.display.id; getprop ro.boot.slot_suffix; getprop ro.boot.prjname"`。
    - 若為官方釋出包，對照 `https://raw.githubusercontent.com/Evolution-X/OTA/cnb/builds/dodge.json` 核對本機 ZIP 大小與 SHA256。
 2. **以單一腳本萃取新版 `.config`、全量符號 CRC 與初始分區**：
-   - 同步本機 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)（不存在則 `gh repo clone` 至 `C:\Users\YUser\OP13_AOSP_BakaSU_SUSFS`），執行：
+   - 同步本機 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)（不存在則 `gh repo clone` 至 `C:\Users\YUser\OP13_AOSP_BakaSU_SUSFS`；若僅需先在雲端備好 Actions 產物而不動實機，直接依該倉根目錄 `AGENTS.md` 執行即可），執行：
      ```powershell
      Set-Location C:\Users\YUser\OP13_AOSP_BakaSU_SUSFS
+     # 尚未下載整包 ZIP 時，改跑 --from-ota 僅透過 HTTP 206 Range 串流擷取約 70 MB 必要分區
+     python scripts/extract_rom_target.py --from-ota --summary-json D:\evo_update\summary.json
+
+     # 已有本機 ZIP 且需一併解出 6 個初始分區映像時
      python scripts/extract_rom_target.py <NEW_EVO_ZIP> `
        --out-config configs/evo_<DATE>.config `
        --out-crc data/evo_<DATE>_required_crcs.json `

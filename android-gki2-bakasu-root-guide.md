@@ -56,7 +56,7 @@
 | --- | --- | --- | --- |
 | 通用 GKI 核心 | [coolzyd9107/GKI_BakaSU_SUSFS](https://github.com/coolzyd9107/GKI_BakaSU_SUSFS) | 雲端編譯集成 BakaSU 與 SUSFS 的 GKI 2.0 核心 | Fork 至個人帳號後以 Actions 單獨編譯對應版本 |
 | 一加專用核心（原廠 OOS） | [huangdihd/OnePlus_BakaSU_SUSFS](https://github.com/huangdihd/OnePlus_BakaSU_SUSFS) | 一加原廠 OxygenOS / ColorOS 專用 BakaSU + SUSFS 核心（不可用通用 GKI，也不可用於第三方 AOSP） | 直接自最新 Release 下載對應機型、OOS 與核心版本的 `AK3_OP*` 包 |
-| 一加 AOSP 17 通用核心 | [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS) | OnePlus 13 LineageOS 24 / AOSP 17 生態通用 Built-in BakaSU + SUSFS v2.4.0 核心（ThinLTO＋三 ROM 即時 KMI 門禁＋上游異動自動發 Release） | 直接自最新 Release 下載對應 `6.6.z` 的 `AnyKernel3-*.zip` 或 `Image-*`（詳見第三節情境 C 與第十二節） |
+| 一加 AOSP 17 通用核心 | [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS) | OnePlus 13 LineageOS 24 / AOSP 17 生態通用 Built-in BakaSU + SUSFS v2.4.0 核心（ThinLTO＋三 ROM 即時 KMI 門禁＋上游異動自動發 Release） | 直接自最新 Release（`<KVER>-<YYYYMMDD>`）下載對應 `6.6.z` 的單一 `AK3-*.zip`（詳見第三節情境 C 與第十二節） |
 | Root 管理器 | [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU) | 管理 Root 權限與 `ksud` CLI | 優先取 `main` 分支最新 `Build Manager` CI 產物 |
 | 掛載元模組 | [Hybrid-Mount/meta-hybrid_mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) | KernelSU 掛載元模組（OverlayFS） | 優先取最新 Commit 對應 Release / CI 產物 |
 | 隱藏核心層 | [sidex15/susfs4ksu-module](https://github.com/sidex15/susfs4ksu-module) | SUSFS 使用者態控制模組與 `ksu_susfs` | 優先取預設分支最新 `Build and Release` CI 產物 |
@@ -901,7 +901,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - **LineageOS 24.0 官方**（`20261208`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
    - **crDroid v13.1 官方**（`20261129`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
 4. **最終架構定案（雙組件解耦）**：
-   - **通用建置倉 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)**（`.github/workflows/build_universal.yml`）：移除所有單一 ROM 設定檔，固定以純 LineageOS 24 原生三段 defconfig ＋ `ThinLTO`（與 Google GKI、一加原廠及 EvoX 一致，手動觸發可切 `none`）＋ `BakaSU (main)` ＋ `SUSFS (gki-android15-6.6)` 建置；編完後由 `scripts/verify_multi_rom.py` 自動以 HTTP 206 Range 串流驗證 LineageOS 24.0、Evolution X、crDroid 三套最新官方包，全部同小版 100% 過關才自動發布 GitHub Release（附 `AnyKernel3-*.zip`、`Image-*`、`crc_verification_report.txt`、`SHA256SUMS.txt` 及完整上游 Commit 變更清單）。
+   - **通用建置倉 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)**（`.github/workflows/build_universal.yml`）：移除所有單一 ROM 設定檔，固定以純 LineageOS 24 原生三段 defconfig ＋ `ThinLTO`（與 Google GKI、一加原廠及 EvoX 一致，手動觸發可切 `none`）＋ `BakaSU (main)` ＋ `SUSFS (gki-android15-6.6)` 建置；編完後由 `scripts/verify_multi_rom.py` 自動以 HTTP 206 Range 串流驗證 LineageOS 24.0、Evolution X、crDroid 三套最新官方包，全部同小版 100% 過關才自動發布精簡格式 GitHub Release（Tag `<KVER>-<YYYYMMDD>`，單一 `AK3-*.zip` 資產，正文採短卡＋`<details>` 折疊區收錄詳細 CRC 與建置元件，完整報告與裸 `Image` 留存 Actions Artifact）。
    - **跨專案通用上游監聽服務**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額與 debounce 合併防洗版，且不綁定單一專案。目前為 `OP13_AOSP_BakaSU_SUSFS` 監聽全部 9 個上游（`LineageOS/android_kernel_oneplus_sm8750`、`-modules`、`-devicetrees`、`Baka-SU/BakaSU`、`gitlab:simonpunk/susfs4ksu`、`osm0sis/AnyKernel3`、`osm1019/kernel_oneplus_sm8750` 全分支、`coolzyd9107/GKI_BakaSU_SUSFS`、`sidex15/susfs4ksu-module`），任一有新提交即透過 `repository_dispatch`（`upstream-updated`）攜帶完整 `<old_sha> → <new_sha>` 與逐條 Commit 變更觸發發版。
 
 #### (5) AOSP 17 / EvoX 新版更新標準流程（Zero-Context Runbook）
@@ -920,8 +920,8 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - 保留目標 ROM 原廠 `boot.img` 為 `stock_boot.img` 急救備份。
    - 重啟進 Recovery（`adb reboot recovery`）→ **Apply update → Apply from ADB** → `adb sideload <NEW_ROM_ZIP>`（保留全部 App、資料、模組與 `fix-signal-oneplus13`）。
    - Sideload 完成後不要先讓無 Root 系統進桌面破認證快取；直接補刷核心（二選一）：
-     - **方式 A（Fastboot，推薦）**：用 `magiskboot` 以 `stock_boot.img` 替換內建核心 `Image` 重打包為 `boot_bakasu_susfs.img`，核對 `fastboot getvar current-slot` 後執行 `fastboot flash boot boot_bakasu_susfs.img` 並 `fastboot reboot`。
-     - **方式 B（Recovery）**：直接 `adb sideload AnyKernel3-OP13-AOSP17-*.zip` 後重啟系統。
+     - **方式 A（Fastboot，推薦）**：從 `AK3-OP13-AOSP17-*.zip` 根目錄解出裸 `Image`，用 `magiskboot` 以 `stock_boot.img` 替換核心重打包為 `boot_bakasu_susfs.img`，核對 `fastboot getvar current-slot` 後執行 `fastboot flash boot boot_bakasu_susfs.img` 並 `fastboot reboot`。
+     - **方式 B（Recovery）**：直接 `adb sideload AK3-OP13-AOSP17-*.zip` 後重啟系統。
 4. **開機後實機驗收與清場（全部通過才算結案）**：
    - 透過 ADB 驗證：`uname -r`（`6.6.z-4k`）、`su -c "id"` 為 `uid=0`、`ksu_susfs show version` 為最新 `v2.4.x`、行動網路訊號正常、`Evolver → 偽裝` 仍為關閉狀態。
    - 依第九節實機核對全部 **4 項終極目標**（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、全部既有 LSPosed 模組維持啟用原狀）；若任一項未過，依第十節第 4 點與第九節第 5 點排查修復至全過。

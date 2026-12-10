@@ -20,8 +20,7 @@
 
 | 使用者指令或情境 | 直接接手路徑 |
 | --- | --- |
-| **「EvoX 有新更新」／提供新版 Evolution X ZIP（手機已在跑 EvoX）** | 走 **保留資料同系升級**：先核對本節「硬閘門」→ 照 **第十二節 4. (5) Zero-Context Runbook** 執行（`extract_rom_target.py` → 雲端建置驗 `CRC 100% PASS` → Dirty Flash 系統 → 補刷核心）→ 依第九節實機驗收 4 項終極目標 |
-| **首次從原廠 OxygenOS 跨刷 Evolution X** | 走 **跨系統首刷**：先觸發「Format Data 備份確認」硬閘門 → 照 **第十二節 4. (4)** 備份並刷入系統與核心 → 接第六至九節完成模組部署並驗收 4 項終極目標 |
+| **「EvoX 有新更新」／提供新版 Evolution X ZIP** | 走 **保留資料升級**：先核對本節「硬閘門」→ 照 **第十二節 4. (4) Zero-Context Runbook** 執行（`extract_rom_target.py` → 雲端建置驗 `CRC 100% PASS` → Dirty Flash 系統 → 補刷核心）→ 依第九節實機驗收 4 項終極目標 |
 | **原廠系統新機 Root 或 OTA 後補 Root** | 依第二節偵測機型與核心：Pixel／通用 GKI 走 **第三節情境 A**（`coolzyd9107`）；一加原廠 OOS 走 **第三節情境 B**（`huangdihd`）→ 接第四至九節驗收 4 項終極目標 |
 | **突然掉認證／Keybox 或 PIF 到期** | 直接跳 **第十節第 4 點（5 步自救 SOP）** → 依第九節實機驗收 4 項終極目標 |
 | **切換證明模擬工具或單獨更新模組** | 跳 **第八節三方案對照** 與 **第十節第 2–3 點** → 依第九節實機驗收 4 項終極目標 |
@@ -36,12 +35,11 @@
   - 模組主線：`Hybrid-Mount` ＋ `susfs4ksu-module`（執行 Action 前必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）＋ `ZygiskNext` ＋ **`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`** ＋ 原版 `LSPosed`（使用者提供時優先，否則以 `Vector` 備用）＋ `GPhotosUnlimited`（選用）。
   - 個人 GitHub 倉庫：AOSP 核心建置倉 [`hot-YUser/OP13_AOSP_BakaSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)（本機預設 `C:\Users\YUser\OP13_AOSP_BakaSU_SUSFS`）；本指南備份倉 [`hot-YUser/Drafts-Scratchpad-Temp-Backup`](https://github.com/hot-YUser/Drafts-Scratchpad-Temp-Backup)（檔案 `android-gki2-bakasu-root-guide.md`）。
 
-### 3. 硬閘門（遇到下列 4 種狀況必須先停下向使用者確認）
+### 3. 硬閘門（遇到下列 3 種狀況必須先停下向使用者確認）
 
-1. **資料清除閘門**：任何需要 Format Data 的操作（如跨系統換 ROM），必須先向使用者確認個人資料、`fix-signal-oneplus13` 與既有的 LSPosed 模組已備份。
-2. **Anti-Rollback 閘門**：新版 ROM 的底包／韌體版本低於手機現有版本時，立刻中止刷入並回報風險。
-3. **CRC 驗證失敗閘門**：`OP13_AOSP_BakaSU_SUSFS` 的 `verify_crc.py` 輸出 `CRC FAIL` 或偵測到 `CONFIG_MODULE_SIG_FORCE=y` 時，先跑 `-f build_clean_baseline=true` 切分原因並回報差異清單，經使用者同意再啟動階段二，嚴禁盲刷。
-4. **錢包資料清除閘門**：因 Google Pay 失敗快取鎖死需執行 `pm clear com.google.android.apps.walletnfcrel` 前，先向使用者確認錢包內無未備份綁定卡。
+1. **Anti-Rollback 閘門**：新版 ROM 的底包／韌體版本低於手機現有版本時，立刻中止刷入並回報風險。
+2. **CRC 驗證失敗閘門**：`OP13_AOSP_BakaSU_SUSFS` 的 `verify_crc.py` 輸出 `CRC FAIL` 或偵測到 `CONFIG_MODULE_SIG_FORCE=y` 時，先跑 `-f build_clean_baseline=true` 切分原因並回報差異清單，經使用者同意再啟動階段二，嚴禁盲刷。
+3. **錢包資料清除閘門**：因 Google Pay 失敗快取鎖死需執行 `pm clear com.google.android.apps.walletnfcrel` 前，先向使用者確認錢包內無未備份綁定卡。
 
 ### 4. 完成判準與收尾義務
 
@@ -892,33 +890,13 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 - **產出刷入包**：`AnyKernel3-OP13-EvoX-20261208-BakaSU-SUSFS-CRC_PASS-2.zip`（18.48 MB）與原始 `Image`。
 - **`.config` 全量 diff 審計**：8,779 行中除 `LOCALVERSION` 與 BakaSU/SUSFS 開關外，僅移除 3 項非驅動相依的 AmberKernel 專屬項目（`CONFIG_BOEFFLA_WL_BLOCKER`、`CONFIG_MODULE_SCMVERSION`、`CONFIG_ZRAM_AUTO_SIZE`）。
 
-#### (4) 實機上機操作檢核表（跨系統刷入與還原步驟）
+#### (4) EvoX 新版更新標準自動化流程（Zero-Context Runbook）
 
-> 執行本步驟前，手機端個人資料必須完整備份（跨系統強制 Format Data）。
-
-1. **刷前從 OxygenOS 16 拉出專屬備份**：
-   - 備份個人相片、聊天紀錄與 2FA 驗證器。
-   - 備份陸版硬體訊號修復模組 `fix-signal-oneplus13`（內含已修補的 `oplusstanvbk.img`）。
-   - 備份既有 6 個 LSPosed 模組 APK 與設定。
-2. **依官方規範刷入 Evolution X 12.5（`20261208`）**：
-   - 從 `EvolutionX-17.0-20261208-dodge-12.5-Official.zip` 提取 `boot`、`dtbo`、`init_boot`、`vbmeta`、`vendor_boot`、`recovery`（另保留一份 `stock_20261208_boot.img` 當急救退路）。
-   - 以 Fastboot 刷入上述初始分區並進入 **Evolution X Recovery**（勿使用舊版 `OrangeFox-R12.0_2-dodge` 硬刷 Android 17 動態分區），執行 **Format Data** 後透過 `adb sideload EvolutionX-17.0-20261208-dodge-12.5-Official.zip` 刷入系統。
-3. **刷入自建 BakaSU + SUSFS v2.4.0 核心**：
-   - 方式一（Fastboot，最利回退）：以 `magiskboot` 將 `stock_20261208_boot.img` 內的核心替換為本次編出的 `Image` 重打包為 `boot_bakasu_susfs.img`，執行 `fastboot flash boot boot_bakasu_susfs.img`（遇異常刷回 `stock_20261208_boot.img` 即可秒恢復）。
-   - 方式二（Recovery）：直接刷入 `AnyKernel3-OP13-EvoX-20261208-BakaSU-SUSFS-CRC_PASS-2.zip`。
-4. **首次開機後的 AOSP 專屬必做處置**：
-   - **關閉 ROM 內建偽裝（防衝突）**：進入 **設定 → Evolver → 偽裝（Miscellaneous / Spoofing）**，關閉 Evolution X 預設開啟的內建 `TrickyStore`、`Play Integrity Fix`（若改用 `GPhotosUnlimited` 模組，同步關閉內建相簿偽裝）。
-   - **還原陸版硬體訊號**：安裝 BakaSU 管理器並授權 Root；若出現無訊號／雙 X，刷入備份的 `fix-signal-oneplus13` 重開機（僅依賴其 `post-fs-data.sh` 掛載 `oplusstanvbk.img`，**不可執行**給 OOS 15 用的防卡米 Action）。原本 OOS 用的 `enable-wifi-7` 模組在 AOSP 不需安裝。
-   - **部署全套認證模組並驗收**：依本指南第六至九節依序裝回 `Hybrid-Mount`、`susfs4ksu-module`（對應 `v2.4.0`，執行 Action 前務必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）、`ZygiskNext`、`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`、`PlayIntegrityFork`（第三方 ROM 與 `userdebug` 建置務必保留 PIFork）、原版 `LSPosed v2.2.2` 與原本 6 個 Xposed 模組，逐項驗收四項終極目標。
-
-#### (5) EvoX 新版更新標準自動化流程（Zero-Context Runbook，手機已在跑 EvoX 時適用）
-
-當使用者提供新版 Evolution X ZIP（例如 `EvolutionX-17.0-<DATE>-dodge-*.zip`）且手機**已經在運行 Evolution X** 時，依序執行下列 7 步完成**保留資料升級（Dirty Flash）與三項全認證驗收**：
+當使用者提供新版 Evolution X ZIP（例如 `EvolutionX-17.0-<DATE>-dodge-*.zip`）時，依序執行下列 7 步完成**保留資料升級（Dirty Flash）與四項終極目標驗收**：
 
 1. **確認實機現況與核對刷機包（純只讀）**：
    - 連線 ADB 確認目前系統、核心與槽位：`adb shell "uname -r; getprop ro.build.display.id; getprop ro.boot.slot_suffix; getprop ro.boot.prjname"`。
-   - 若手機目前仍在 OxygenOS 而非 Evolution X，立即改走上方 **(4) 跨系統首刷** 並觸發資料備份硬閘門。
-   - 若為官方釋出包，可對照 `https://raw.githubusercontent.com/Evolution-X/OTA/cnb/builds/dodge.json` 核對本機 ZIP 大小與 SHA256。
+   - 若為官方釋出包，對照 `https://raw.githubusercontent.com/Evolution-X/OTA/cnb/builds/dodge.json` 核對本機 ZIP 大小與 SHA256。
 2. **以單一腳本萃取新版 `.config`、全量符號 CRC 與初始分區**：
    - 同步本機 [hot-YUser/OP13_AOSP_BakaSU_SUSFS](https://github.com/hot-YUser/OP13_AOSP_BakaSU_SUSFS)（不存在則 `gh repo clone` 至 `C:\Users\YUser\OP13_AOSP_BakaSU_SUSFS`），執行：
      ```powershell
@@ -956,7 +934,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
      - **`FAIL`**：加傳 `-f build_clean_baseline=true` 重跑一次切分原因（LineageOS 差異 vs SUSFS 差異），整理完整報告停在硬閘門向使用者請示是否轉入階段二。
 6. **保留資料 Dirty Flash 更新系統＋補刷自建核心**：
    - 保留 `D:\evo_update\imgs\boot.img` 為 `stock_boot.img` 急救備份。
-   - 重啟進 Evolution X Recovery（`adb reboot recovery`）→ 選擇 **Apply update → Apply from ADB** → 執行 `adb sideload <NEW_EVO_ZIP>`（**切勿執行 Format Data**，保留全部 App、資料、模組與 `fix-signal-oneplus13`）。
+   - 重啟進 Evolution X Recovery（`adb reboot recovery`）→ 選擇 **Apply update → Apply from ADB** → 執行 `adb sideload <NEW_EVO_ZIP>`（保留全部 App、資料、模組與 `fix-signal-oneplus13`）。
    - Sideload 完成後不要先讓無 Root 系統進桌面破認證快取；直接選擇進 **Recovery／Bootloader** 補刷核心（二選一）：
      - **方式 A（Fastboot，推薦）**：用 `magiskboot` 以 `stock_boot.img` 替換內建核心 `Image` 重打包為 `boot_bakasu_susfs.img`，執行 `fastboot flash boot boot_bakasu_susfs.img` 後 `fastboot reboot`（注意 A/B 更新後目標槽位已切換，用 `fastboot getvar current-slot` 核對再刷對應 `boot_<slot>`）。
      - **方式 B（Recovery）**：直接 `adb sideload` 產物中的 `AnyKernel3-OP13-AOSP-*-CRC_PASS-*.zip` 後重啟系統。

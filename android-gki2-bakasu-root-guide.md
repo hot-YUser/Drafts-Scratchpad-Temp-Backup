@@ -901,11 +901,11 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - **LineageOS 24.0 官方**（`20261208`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
    - **crDroid v13.1 官方**（`20261129`，`LTO_NONE`）：**3,552 / 3,552（100.00%，0 不符、0 缺失）**
 4. **最終架構定案（雙組件解耦、四版聚合／單套省算力雙模式＋傘狀 3 小時防抖）**：
-   - **通用建置倉 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)**（`.github/workflows/build_universal.yml`）：移除所有單一 ROM 設定檔，固定以純 LineageOS 24 原生三段 defconfig ＋ `ThinLTO`（與 Google GKI、一加原廠及 EvoX 一致，手動觸發可切 `none`）並行建置 **四套 Root（`BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next`、`SukiSU-Nova`）＋ `WildKernels/GKI_KernelSU_SUSFS` 1:1 對齊的 `SUSFS (gki-android15-6.6)` 與 11 項 Kconfig**（含 `scripts/susfs_helpers.py` 的 `guard-priority-helpers`、`restore-context`、`fix-selinux-hide`、`trim-sukisu-managers` 與 `adapt-ksu-10-patch` 補丁自動適配）。每路編完後由 `scripts/verify_multi_rom.py` 自動以 HTTP 206 Range 串流驗證 LineageOS 24.0、Evolution X、crDroid 三套最新官方包，再由 `publish_release` 依 `root_flavors` 自動採雙模式發布精簡格式 GitHub Release（正文採短卡＋`<details>` 折疊區，完整報告與裸 `Image` 留存 Actions Artifact）：
+   - **通用建置倉 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)**（`.github/workflows/build_universal.yml`，腳本統一收於 `.github/scripts/`）：移除所有單一 ROM 設定檔，預設以 `kernel_ref=default` 與 `modules_branch=default` 自動跟隨 `LineageOS/android_kernel_oneplus_sm8750` 預設分支（目前 `lineage-24.0`，未來切 `lineage-24.1` 或 `lineage-25.0` 自動同步），固定以純 LineageOS 原生三段 defconfig ＋ `ThinLTO` 並行建置 **四套 Root（`BakaSU`、`tiann/KernelSU`、`pershoot/KernelSU-Next`、`SukiSU-Nova`）＋ `WildKernels/GKI_KernelSU_SUSFS` 1:1 對齊的 `SUSFS (gki-android15-6.6)` 與 11 項 Kconfig**（含 `.github/scripts/susfs_helpers.py`）。每路編完後由 `.github/scripts/verify_multi_rom.py` 串流驗證 LineageOS、Evolution X、crDroid 三套最新官方包：先核對核心版本，同版 ROM 須 100% 過關，尚未更新核心的 ROM 僅標記 `⏳ 尚未更新核心` 而不阻斷發版。通過門禁由 `publish_release` 雙模式發布 GitHub Release（資產檔名統一納入上游分支 `AK3-OP13-<BRANCH>-<KVER>-<Variant>_<Code>-SUSFS_<Ver>.zip`）：
      - **四版齊發（`root_flavors=all`）**：4 個 `AK3-*.zip` 合併於單一 Release，Tag `<KVER>-<YYYYMMDD>`，標題 `OnePlus13 LineageOS Kernels <KVER> · BakaSU <Code> / KernelSU <Code> / KernelSU-Next <Code> / SukiSU-Nova <Code> & SUSFS <Ver> · <YYYY-MM-DD>`。
      - **單套 Root（`bakasu` / `kernelsu` / `next` / `sukisu-nova`）**：僅編譯與發布有變動的那一套單檔 Release（避免未變動空殼浪費算力與儲存），Tag `<KVER>-<slug>-<YYYYMMDD>`，標題 `OnePlus13 LineageOS Kernels <KVER> · <Variant> <Code> & SUSFS <Ver> · <YYYY-MM-DD>`。
-   - **跨專案通用上游監聽服務（v2.2）**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額、路徑過濾（`path_filter`）、持久化滑動防抖（`debounce_mode: trailing`）、傘狀範圍吸收（`umbrella_scope`）與全子範圍自動升級（`promote_all_when_all_children_pending`），且不綁定單一專案。針對 `OP13_AOSP_KernelSU_SUSFS` 每 5 分鐘輪詢全部 9 個上游並採 **3 小時滑動靜默防抖**：
-     - **四版齊發觸發（`scope=all`）**：共編底座（`LineageOS` 三倉、`gitlab:simonpunk/susfs4ksu` 限 `kernel_patches/`、`osm0sis/AnyKernel3`）變動，或 **4 套 Root 同時都進入 3 小時等待期**時，自動取消／吸收單套等待並統一進入四版齊發 3 小時倒數；倒數期間**全部 9 個上游**任一新提交（不論目錄）皆重置 3 小時計時，確認全部上游滿 3 小時無動作後合併發版。
+   - **跨專案通用上游監聽服務（v2.3）**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 `branch: "default"` 自動跟隨上游預設分支切換（如 `lineage-24.0 → lineage-24.1`）、GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額、路徑過濾（`path_filter`）、持久化滑動防抖（`debounce_mode: trailing`）、傘狀範圍吸收（`umbrella_scope`）與全子範圍自動升級（`promote_all_when_all_children_pending`），且不綁定單一專案。針對 `OP13_AOSP_KernelSU_SUSFS` 每 5 分鐘輪詢全部 9 個上游並採 **3 小時滑動靜默防抖**：
+     - **四版齊發觸發（`scope=all`）**：共編底座（`LineageOS` 三倉追蹤 `default`、`gitlab:simonpunk/susfs4ksu` 限 `kernel_patches/`、`osm0sis/AnyKernel3`）變動，或 **4 套 Root 同時都進入 3 小時等待期**時，自動取消／吸收單套等待並統一進入四版齊發 3 小時倒數；倒數期間**全部 9 個上游**任一新提交（不論目錄）皆重置 3 小時計時，確認全部上游滿 3 小時無動作後合併發版。
      - **單套 Root 變動（`BakaSU`、`KernelSU`、`KernelSU-Next`、`SukiSU-Nova`，皆限 `kernel/` 與 `uapi/` 起算）**：獨立進入 3 小時倒數（期間該倉任何新提交皆重置計時）；若 3 小時內未遇上述四版齊發條件才單獨觸發該套 `root_flavors` 建置發版。
    - **實戰排錯紀要（2026-12-11 兩項 CI 異常根因與根治）**：
      1. **`tiann/KernelSU` PR `#4067` 導致 `10_enable_susfs_for_ksu.patch` 單一 Hunk 拒套**：`#4067` 將 `kernel/policy/allowlist.c` 的 `ksu_uid_should_umount()` 內 2 行局部變數宣告移至 `#else` 下方，導致上游補丁 Hunk #1 找不到前文脈絡。於 `scripts/susfs_helpers.py` 新增 `adapt-ksu-10-patch`，僅在偵測到新版佈局且上游補丁尚未同步時動態重寫該 Hunk（0 fuzz、0 offset），待 `simonpunk` 同步後自動退化為 no-op。
@@ -917,7 +917,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 1. **核對實機與新版 ROM 資訊（純只讀）**：
    - 連線 ADB 確認目前系統、核心與槽位：`adb shell "uname -r; getprop ro.build.display.id; getprop ro.boot.slot_suffix; getprop ro.boot.prjname"`。
-   - 若要解出新版 ROM 的 `boot.img` 備份與確認核心小版號（`base_kver`）、ARB 底包與 `CONFIG_MODULE_SIG_FORCE`，可跑 `python scripts/extract_rom_target.py <NEW_ROM_ZIP> --dump-imgs D:\rom_update\imgs --tmp-dir D:\rom_update\tmp`（若尚未下載整包，亦可加 `--from-ota` 僅串流約 70 MB 檢核）。
+   - 若要解出新版 ROM 的 `boot.img` 備份與確認核心小版號（`base_kver`）、ARB 底包與 `CONFIG_MODULE_SIG_FORCE`，可跑 `python .github/scripts/extract_rom_target.py <NEW_ROM_ZIP> --dump-imgs D:\rom_update\imgs --tmp-dir D:\rom_update\tmp`（若尚未下載整包，亦可加 `--from-ota` 僅串流約 70 MB 檢核）。
    - 強制核對：`metadata[post-build]` 底包無降級（ARB 硬閘門）、`boot root markers: CLEAN`、`# CONFIG_MODULE_SIG_FORCE is not set`。
 2. **優先直接從 Releases 取用對應 `6.6.z` 通刷核心（免重編）**：
    - 檢視 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 是否已有對應目標 `6.6.z` 的最新 Release，且 Release Notes 的多 ROM 驗證表顯示同小版 **100% PASS**。
@@ -927,8 +927,8 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - 保留目標 ROM 原廠 `boot.img` 為 `stock_boot.img` 急救備份。
    - 重啟進 Recovery（`adb reboot recovery`）→ **Apply update → Apply from ADB** → `adb sideload <NEW_ROM_ZIP>`（保留全部 App、資料、模組與 `fix-signal-oneplus13`）。
    - Sideload 完成後不要先讓無 Root 系統進桌面破認證快取；直接補刷核心（二選一）：
-     - **方式 A（Fastboot，推薦）**：從 `AK3-OP13-AOSP17-*.zip` 根目錄解出裸 `Image`，用 `magiskboot` 以 `stock_boot.img` 替換核心重打包為 `boot_bakasu_susfs.img`，核對 `fastboot getvar current-slot` 後執行 `fastboot flash boot boot_bakasu_susfs.img` 並 `fastboot reboot`。
-     - **方式 B（Recovery）**：直接 `adb sideload AK3-OP13-AOSP17-*.zip` 後重啟系統。
+     - **方式 A（Fastboot，推薦）**：從 `AK3-OP13-*.zip` 根目錄解出裸 `Image`，用 `magiskboot` 以 `stock_boot.img` 替換核心重打包為 `boot_bakasu_susfs.img`，核對 `fastboot getvar current-slot` 後執行 `fastboot flash boot boot_bakasu_susfs.img` 並 `fastboot reboot`。
+     - **方式 B（Recovery）**：直接 `adb sideload AK3-OP13-*.zip` 後重啟系統。
 4. **開機後實機驗收與清場（全部通過才算結案）**：
    - 透過 ADB 驗證：`uname -r`（`6.6.z-4k`）、`su -c "id"` 為 `uid=0`、`ksu_susfs show version` 為最新 `v2.4.x`、行動網路訊號正常、`Evolver → 偽裝` 仍為關閉狀態。
    - 依第九節實機核對全部 **4 項終極目標**（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、全部既有 LSPosed 模組維持啟用原狀）；若任一項未過，依第十節第 4 點與第九節第 5 點排查修復至全過。
@@ -974,7 +974,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 #### 情境 4：跨 Android 大版本升級（Android 17 → Android 18 / `lineage-25.0`）
 
 - **架構判斷**：Snapdragon 8 Elite（`sm8750`）屬 `android15-6.6` GKI 平台，整個晶片支援週期通常維持在 `6.6.x` 核心大版，主要變動為 LineageOS 分支名稱（`lineage-25.0`）與 AOSP Clang 主版號（如 `main-kernel-2027` 內的下一代 `clang-r*`）。
-- **維護動作**：從新 ROM `IKCFG` 讀出新版 `CONFIG_CC_VERSION_TEXT`，同步更新 `build_universal.yml` 的 `kernel_ref`、`modules_branch`、`clang_url` 與外部監聽設定即可平滑過渡。
+- **維護動作**：分支名稱由 `default` 自動跟隨（無須手動改 `kernel_ref` 或監聽器）；僅需在編譯器升大版時從新 ROM `IKCFG` 讀出新版 `CONFIG_CC_VERSION_TEXT`，更新 `build_universal.yml` 的 `clang_url` 即可平滑過渡。
 
 #### 情境 5：ROM 編譯政策收緊（開啟 `CONFIG_MODULE_SIG_FORCE=y`）
 
@@ -994,5 +994,5 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 | PIF 指紋到期（每 4–6 週） | **否** | 2 分鐘 | 執行 `PlayIntegrityFork` Action 並同步 `Tricky Addon` 預設策略 3 格日期 |
 | 任一上游更新（9 倉傘狀監聽） | **否（外部監聽自動觸發發 Release）** | 零人工（3 小時靜默防抖後雲端自動 ~21 分鐘） | 底座變動或 4 套 Root 同時等待時合併為四版齊發聚合 Release（全部 9 倉皆重置計時並吸收取消單套倒數）；其餘單套 Root 僅在 `kernel/` 或 `uapi/` 變動時單獨發單檔 Release |
 | Evolution X／LineageOS／crDroid 每月安全更新（`6.6.z`） | **否（直接抓對應 `6.6.z` Release）** | 5 分鐘下載與刷機 | 核對 Release Notes 確認同小版 100% PASS，Dirty Flash 後補刷對應 `6.6.z` 通刷核心 |
-| Android 跨大版更新（如 A17 → A18） | **是（同步分支與 Clang）** | 10 分鐘改預設參數 | 依新分支更新 `build_universal.yml` 的 `kernel_ref`、`modules_branch`、`clang_url` 與外部監聽清單 |
+| Android 跨大版更新（如 `lineage-24.1`／`25.0`） | **多數免動（分支自動跟隨；僅換 Clang 時改 URL）** | 5 分鐘 | `default` 自動追蹤新預設分支；僅需核對新 ROM `CONFIG_CC_VERSION_TEXT` 是否升級 Clang 主版號 |
 | 某 ROM 開啟 `MODULE_SIG_FORCE=y` 或魔改結構體致 `CRC FAIL` | **是（階段二）** | 首次建置 ~1 小時 | 先以 `build_clean_baseline=true` 二分查因，確認非 SUSFS 問題後轉連同 `sm8750-modules` 整組配套編譯 |

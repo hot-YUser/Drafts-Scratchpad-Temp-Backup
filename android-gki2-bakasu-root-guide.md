@@ -936,55 +936,55 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 ---
 
-### 5. 日後維護的可能性完整分析
+### 5. 日後維護的可能性完整分析（定案架構版）
 
-建立 `OP13_AOSP_KernelSU_SUSFS` 雲端工作流後，未來整個裝置生命週期可能遇到的變化與對應劇本如下：
+完成 `OP13_AOSP_KernelSU_SUSFS` 通用雙模式建置倉與跨專案上游監聽服務（v2.2）後，未來整個裝置生命週期可能遇到的變化與對應劇本如下：
 
-#### 情境 1：Evolution X 每月常規 OTA 更新（同為 Linux `6.6.x`）【最高機率】
+#### 實測自動化發版節奏（近 90 天真實上游重播估算）
 
-- **變化本質**：OTA 會連同 `boot` 覆蓋為新版乾淨核心，`vermagic` 的 sublevel（如 `6.6.144` → `6.6.148`）與 commit SHA 會改變。
+以全部 9 個上游近 90 天真實 `first-parent` 與 `PushEvent` 套用 v2.2 規則（路徑過濾＋3 小時靜默防抖＋底座吸收＋四套同時升級）估算：
+
+- **四版齊發（4 合 1 聚合 Release）**：近期常態約 **每 3 天 1 次**（~10 次／月），含 `SUSFS` 大版衝刺期約 **每 2 天 1 次**（~15–16 次／月）；約 7 至 9 成由 `simonpunk/susfs4ksu` 驅動，`LineageOS` 三倉與 `AnyKernel3` 合計每月僅約 2–5 次。
+- **單版 KSU（四套合計）**：平均約 **每 0.7–0.9 天 1 次**（~34–40 次／月）。單獨拆開看：`KernelSU-Next`（`pershoot/dev-susfs`）約 2 天 1 次、`KernelSU`（`tiann/main`）約 3–4 天 1 次、`BakaSU` 約 4–5 天 1 次、`SukiSU-Nova` 約 5–10 天 1 次。
+- **路徑過濾效益**：`kernel/`、`uapi/` 與 `kernel_patches/` 規則在 90 天內直接擋掉約 187 筆無關核心的提交（`BakaSU` 與 `KernelSU` 各濾除約 64%）。
+
+#### 情境 1：Evolution X／LineageOS／crDroid 每月常規 OTA 更新（同為 Linux `6.6.z`）【最高機率】
+
+- **變化本質**：OTA 會連同 `boot` 覆蓋為新版乾淨核心，核心小版號可能推進（如 `6.6.144` → `6.6.148`）。
 - **標準作業流程**：
-  1. 下載新版 Evolution X 完整 ZIP（或在手機 OTA 重開前先解包），跑一次萃取腳本更新倉庫裡的 `configs/evo_*.config` 與 `data/evo_*_required_crcs.json`，填入新版 `localversion` 並觸發 `build_stage1.yml`（約 25 分鐘）。
-  2. 核對工作流自動產出的 `crc_report.txt`：
-     - **若 `CRC 100% PASS`**：刷完系統更新後直接補刷新的 `boot` / `AnyKernel3` 即可，所有模組與資料無損延續。
-     - **若 LineageOS 公開 `HEAD` 比 Evolution X 打包日超前數天（例如 LineageOS 已跳 `6.6.148` 而 EvoX 停在 `6.6.144`）**：查詢 `LineageOS/android_kernel_oneplus_sm8750` 歷史紀錄，在工作流改為 checkout 對應 `6.6.144` 的特定 commit SHA（而非盲追分支頂端），即可精準對齊版本並重獲 100% CRC 通過。
+  1. 先看 [Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases)：因外部監聽已隨 `LineageOS` 上游自動建置並通過三 ROM 門禁，多數情況**不需手動跑 Actions**，直接下載對應 `6.6.z` 的 `AK3-*.zip` 即可。
+  2. 若 `LineageOS` 公開 `HEAD` 比該次 ROM 打包日超前（例如 LineageOS 已跳 `6.6.148` 而 ROM 仍停在 `6.6.144`）：直接取用 Releases 裡對應 `6.6.144` 的舊版包，或對 `build_universal.yml` 傳入 `-f kernel_ref=<對應6.6.144的40碼SHA>` 單獨補編即可精準對齊，不須改動倉庫任何檔案。
+  3. 依 12.4(5) 流程 Dirty Flash 新 ROM 後補刷 `boot`（Fastboot 或 Recovery），全部資料與模組無損延續。
 
-#### 情境 2：`osm1019` 未來公開 `AmberKernelV3.x` / Android 17 原始碼【最理想利多】
+#### 情境 2：僅 Root 或 SUSFS 上游更新（ROM 維持不變）【免刷系統快速升級】
 
-- **變化本質**：若 `osm1019` 之後把 `cnb` / Android 17 分支推上 GitHub（或補齊 `Evolution-X-Devices/kernel_oneplus_sm8750`）。
-- **應對方式**：直接把 `build_stage1.yml` 的 `KERNEL_REPO` 與 `KERNEL_BRANCH` 改指維護者公開倉即可；不僅能消除與 LineageOS 上游的時間差，連 `BOEFFLA_WL_BLOCKER`、`ZRAM_AUTO_SIZE` 等私人微調也能一併編回，維護成本降到最低。
+- **變化本質**：`BakaSU` / `KernelSU` / `KernelSU-Next` / `SukiSU-Nova` 或 `susfs4ksu` 有核心層修正或新版本（如 `SUSFS v2.5.0`）。
+- **應對方式**：外部監聽服務會在 3 小時靜默防抖後自動觸發並發版（單套 Root 更新僅發單檔、底座／SUSFS 更新則四版齊發），通過三 ROM 100% CRC 門禁後直接下載最新 `AK3-*.zip` 單刷 `boot`（若 SUSFS 升大版再同步更新手機端 `susfs4ksu-module`），不動系統與資料。
+- **補丁衝突預案**：當 `LineageOS` 合併較新 Linux 6.6 LTS 修補而 `susfs4ksu` 尚未同步上下文，或上游 Root 重構原始碼（如 `tiann/KernelSU #4067`）導致 `patch` 產生 `.rej` 時，`Integrate SUSFS` 採 fail-fast 中止並上傳 `rejects/*.rej` Artifact；比對 `.rej` 在 `scripts/susfs_helpers.py` 補上自退場（上游同步即 no-op）的輕量適配即可。
 
-#### 情境 3：某次 ROM 更新後，階段一 CRC 比對出現不符（`CRC FAIL`）【必備診斷與升級預案】
+#### 情境 3：某次 ROM 更新後，三 ROM 門禁出現不符（`CRC FAIL`）【必備診斷與升級預案】
 
-- **第一步：100% 定位元兇（利用內建基準開關）**
-  - 在 GitHub Actions 手動觸發 `build_stage1.yml` 並勾選 **`build_clean_baseline=true`**（不整合 BakaSU 與 SUSFS，純編 LineageOS 基準核心）：
-    - **純基準 `PASS`、加上 SUSFS 才 `FAIL`**：代表新版 SUSFS 補丁更動了某個核心結構體欄位、破壞 GKI KABI。解法為暫時將 `SUSFS_REPO` 釘回前一個穩定 commit，或修正補丁改用 `ANDROID_KABI_RESERVE` 保留位。
-    - **純基準就 `FAIL`**：代表 `osm1019` 在私版核心更動了影響符號簽名的公開標頭檔／資料結構、開啟了改變符號表的 Kconfig（如 `CONFIG_TRIM_UNUSED_KSYMS`），或是更換了主版號編譯器。先看 `crc_report.txt` 確認差異符號與編譯器版本（比對新舊 `CONFIG_CC_VERSION_TEXT`），無法靠調齊編譯器與 commit 解決時，即進入第二步。
+- **第一步：100% 定位元兇（基準二分開關）**
+  - 手動觸發 `build_universal.yml` 並帶 `-f build_clean_baseline=true -f publish_release=false -f lto_mode=none`（不整合 Root 與 SUSFS，純編 LineageOS 基準核心）：
+    - **純基準 `PASS`、開 SUSFS 才 `FAIL`**：代表新版 SUSFS 補丁更動了核心結構體欄位、破壞 GKI KABI。暫時釘回前一個穩定 `susfs4ksu` Commit，或修正補丁改用 `ANDROID_KABI_RESERVE` 保留位。
+    - **純基準即 `FAIL`**：先看 `crc_verification_report.txt` 確認不符符號與目標 ROM 是否更換 Clang 主版號（比對 `CONFIG_CC_VERSION_TEXT` 更新 `clang_url`）、開啟 `CONFIG_MODULE_SIG_FORCE=y` 或私有魔改公開結構體；若無法靠對齊編譯器與 `kernel_ref` 解決，即進入第二步。
 - **第二步：啟動階段二（架構 B1 全量配套編譯）**
-  - 在同一倉庫新增 `build_stage2.yml`，使用已拉齊的 `LineageOS/android_kernel_oneplus_sm8750-modules`（`lineage-24.0`）一併編譯全部外部驅動並套入 `osm1019` 的 4 項顯示／充電補丁，整組替換 `boot`、`vendor_boot`、`system_dlkm` 與 `vendor_dlkm`（同時確認 `vbmeta` 驗證停用旗標 `--flags 3`）。雖然每次更新改刷 4 個分區略為繁瑣，但永遠不會陷入無解死局。
+  - 使用已並列拉取的 `LineageOS/android_kernel_oneplus_sm8750-modules`（`lineage-24.0`）連同外部驅動一併編譯並視需要移植顯示／充電補丁，整組替換 `boot`、`vendor_boot`、`system_dlkm` 與 `vendor_dlkm`（同時確認 `vbmeta` 驗證停用旗標 `--flags 3`）。
 
-#### 情境 4：僅 BakaSU 或 SUSFS 更新（如 `SUSFS v2.5.0`），ROM 維持不變【免刷系統快速升級】
+#### 情境 4：跨 Android 大版本升級（Android 17 → Android 18 / `lineage-25.0`）
 
-- **優勢**：`configs/`、`data/` 與 `localversion` 一字不改，直接到 GitHub Actions 按 **Run workflow** 即可拉取最新 `BakaSU main` 與 `susfs4ksu` 重編單一核心並自動驗 CRC，確認 `PASS` 後單刷 `boot` 並更新手機端 `susfs4ksu-module` 即可，不動系統與資料。
-- **潛在風險與解法**：當 `LineageOS` 合併較新的 Linux 6.6 LTS 安全修補，而 `simonpunk/susfs4ksu` 尚未同步上下文時，`patch` 可能在個別檔案（如 `fs/namespace.c`、`security/selinux/hooks.c`）產生 hunk reject。工作流已設 fail-fast，會在第 4 分鐘內停止並上傳 `rejects/*.rej` 產物；人工對照 `.rej` 調整補丁並放進倉庫 `patches/` 目錄覆蓋套用即可。
+- **架構判斷**：Snapdragon 8 Elite（`sm8750`）屬 `android15-6.6` GKI 平台，整個晶片支援週期通常維持在 `6.6.x` 核心大版，主要變動為 LineageOS 分支名稱（`lineage-25.0`）與 AOSP Clang 主版號（如 `main-kernel-2027` 內的下一代 `clang-r*`）。
+- **維護動作**：從新 ROM `IKCFG` 讀出新版 `CONFIG_CC_VERSION_TEXT`，同步更新 `build_universal.yml` 的 `kernel_ref`、`modules_branch`、`clang_url` 與外部監聽設定即可平滑過渡。
 
-#### 情境 5：跨 Android 大版本升級（Android 17 → Android 18 / `lineage-25.0`）
+#### 情境 5：ROM 編譯政策收緊（開啟 `CONFIG_MODULE_SIG_FORCE=y`）
 
-- **架構判斷**：Snapdragon 8 Elite（`sm8750`）屬 Android 15 隨附 `android15-6.6` GKI 平台，整個晶片支援週期通常維持在 `6.6.x` 核心大版（不會跳升 `6.12`+），主要變動為 LineageOS 分支名稱（`lineage-25.0`）與 AOSP Clang 主版號（如 `main-kernel-2027` 內的下一代 `clang-r*`）。
-- **維護動作**：從新 ROM `IKCFG` 讀出新版 `CONFIG_CC_VERSION_TEXT`，更新工作流中的 `KERNEL_BRANCH` 與 `CLANG_URL`，再重跑萃取與階段一 CRC 驗證即可平滑過渡。
+- 一旦某 ROM 強制驗算模組簽章金鑰，單換 `boot.img` 必定無法載入原廠 `.ko`；架構 B2 對該 ROM 正式失效，須改採架構 B1 讓核心與全部 `.ko` 共用同一次編譯產生的簽章金鑰。
 
-#### 情境 6：ROM 編譯政策收緊（開啟 `CONFIG_MODULE_SIG_FORCE=y` 或關閉 `CONFIG_IKCONFIG`）
+#### 情境 6：日後想進一步降低工時的退路選項
 
-- **若未來開啟 `CONFIG_MODULE_SIG_FORCE=y`**：核心會強制驗算模組簽章金鑰，單換 `boot.img` 必定無法載入原廠 `.ko`，此時架構 B2 正式失效，須直接切換至階段二（架構 B1）讓核心與全部 `.ko` 共用同一次編譯產生的臨時簽章金鑰。
-- **若未來移除 `CONFIG_IKCONFIG=y`**：無法再從 `boot.img` 直接抽出 `.config`，改為在工作流直接執行 `make gki_defconfig vendor/sun_perf.config vendor/oplus/sun_perf.config` 作為基準設定，再以 `verify_crc.py` 驗證符號一致性。
-
-#### 情境 7：日後想降低維護工時的退路選項
-
-若未來不願每月花 25 至 30 分鐘隨 ROM 重跑一次 Actions，始終保有三條清晰退路：
-
-1. **轉用社群現成 AOSP 核心**：若日後 `osm1019` 或 XDA 社群釋出穩定維護的 OnePlus 13 Android 17+ BakaSU + SUSFS 預編譯包，可直接切換接手。
-2. **退回無 Root 靠 ROM 內建偽裝**：僅刷乾淨官方 Evolution X 並將 Keybox 匯入內建 `TrickyStore`（前提：陸版硬體在該版 ROM 不靠 Root 模組也能正常通電話，且願意放棄 6 個 LSPosed 模組）。
-3. **刷回原廠 OxygenOS**：重新切回第三節情境 B（`huangdihd/OnePlus_BakaSU_SUSFS` 現成 Release），完全免除自行編譯核心與驗 CRC 的步驟。
+1. **調長監聽防抖窗口**：若覺得幾乎每天 1 則單套 KSU Release 過密，僅需將外部監聽設定的 `debounce_seconds` 調為 6 或 12 小時即可減半發版頻率。
+2. **退回無 Root 靠 ROM 內建偽裝**：刷乾淨官方 ROM 並將 Keybox 匯入內建 `TrickyStore`（前提：陸版硬體在該版 ROM 不靠 Root 模組也能正常通電話，且願意放棄 LSPosed 模組）。
+3. **刷回原廠 OxygenOS**：切回第三節情境 B（`huangdihd/OnePlus_BakaSU_SUSFS` 現成 Release）。
 
 #### 日後維護決策速查表
 

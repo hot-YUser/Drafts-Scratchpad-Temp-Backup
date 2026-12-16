@@ -6,7 +6,7 @@
 > 1. **Play 安全防護認證**：Play 商店顯示「裝置已獲得認證」
 > 2. **Play Integrity 判定**：三綠全過（`MEETS_BASIC_INTEGRITY`、`MEETS_DEVICE_INTEGRITY`、`MEETS_STRONG_INTEGRITY`）
 > 3. **Google Pay 安全性規範**：感應支付設定診斷顯示「你的手機符合安全性規範／手機符合安全性規定」，且無未通過認證提示
-> 4. **Google 訊息 RCS 即時通訊**：Google 訊息 → 設定 → RCS 即時通訊顯示「狀態：已連線」（無「連線中斷」或狀態碼 `4001`）
+> 4. **Google 訊息 RCS 即時通訊（實測傳訊）**：Google 訊息 → 設定 → RCS 即時通訊顯示「狀態：已連線」（無「連線中斷」或狀態碼 `4001`），**且必須實測向 Google 訊息內的 Gemini（或其他 RCS 對象）成功發送 RCS 訊息並收到回覆**（不可僅憑設定頁顯示「已連線」判過，因 ACS 配置成功但 `TachyonPhoneRegistration` 遭拒時設定頁仍會顯示已連線）
 > 5. **維持既有 LSPosed 模組啟用原狀**：設備上原本已啟用的 LSPosed / Xposed 模組與作用域必須**維持啟用原狀**（不可為了過關而停用既有模組），在全部模組正常運作的前提下通過前四項認證才算達成
 >
 > 若任一項未通過或有既有 LSPosed 模組被意外停用，皆視為未完成，必須依第九節的「未達成終極目標之深度查驗流程」逐層排查直到全數通過。
@@ -33,7 +33,7 @@
   - **Pixel 8a（`akita`）**：原廠系統，使用 `TEESimulator v4` + `Tricky-Addon` 即可（免裝 `PlayIntegrityFork`）；替換核心時對齊原廠 `boot.img` 壓縮格式（第五節）。
 - **已定案技術棧**：
   - 核心模式：**Built-in 內建 `BakaSU + SUSFS`**（僅替換 `boot`，不動原廠 `init_boot`；SUSFS 無法在 LKM 模式運作）。
-  - 模組主線：`Hybrid-Mount` ＋ `susfs4ksu-module`（執行 Action 前必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）＋ `ZygiskNext` ＋ **`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`** ＋ 原版 `LSPosed`（使用者提供時優先，否則以 `Vector` 備用）＋ `GPhotosUnlimited`（選用）。
+  - 模組主線：`Hybrid-Mount` ＋ `susfs4ksu-module`（執行 Action 前必先拆斷 `ksu_susfs` 與 `ksud` 硬連結）＋ `ZygiskNext` ＋ **`TEESimulator v4` + `Tricky-Addon v5.0-beta.4+`** ＋ **`HMA-OSS`（隱藏應用列表與開發人員選項）** ＋ 原版 `LSPosed`（使用者提供時優先，否則以 `Vector` 備用）＋ `GPhotosUnlimited`（選用）。
   - 個人基礎設施：AOSP 17 通用核心建置倉 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS`](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS)；維護者自架跨專案通用上游監聽服務（純出站 HTTPS 輪詢並以 `repository_dispatch` 觸發建置，主機連線資訊、路徑與憑證僅存私人環境，不記載於公開文件）；本指南備份倉 [`hot-YUser/Drafts-Scratchpad-Temp-Backup`](https://github.com/hot-YUser/Drafts-Scratchpad-Temp-Backup)。
 
 ### 3. 硬閘門（遇到下列 3 種狀況必須先停下向使用者確認）
@@ -44,7 +44,7 @@
 
 ### 4. 完成判準與收尾義務
 
-- **未在實機親驗通過文首全部 5 項終極目標（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、Google 訊息 RCS 已連線、全部既有 LSPosed 模組維持啟用原狀，且 OnePlus 13 行動訊號正常）前，不得宣告完成**；任一項未過即依第九節第 6 點與第十節第 4 點反覆排查至全過。
+- **未在實機親驗通過文首全部 5 項終極目標（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、Google 訊息 RCS 實測向 Gemini 發送訊息成功並收到回覆、全部既有 LSPosed 模組維持啟用原狀，且 OnePlus 13 行動訊號正常）前，不得宣告完成**；任一項未過即依第九節第 6 點與第十節第 4 點反覆排查至全過。
 - 驗收通過後，清除手機 `/data/local/tmp/` 與 Windows 暫存目錄；若本次遇到新踩坑或流程調整，主動更新本指南並同步 Commit／Push 至 `hot-YUser/Drafts-Scratchpad-Temp-Backup`。
 
 ---
@@ -68,6 +68,7 @@
 | Xposed 框架（首選） | 原版 LSPosed（無公開載點） | 現代 Xposed 框架（Zygisk 模組），開啟全部模組亦不影響四項認證 | 由使用者提供 ZIP（例：`LSPosed-v2.2.2-7954-release.zip`），有提供時優先採用 |
 | Xposed 框架（備用） | [JingMatrix/Vector](https://github.com/JingMatrix/Vector) | 公開開源 Xposed 框架（與原版 LSPosed 二選一，不可同時啟用） | 使用者未提供原版 LSPosed ZIP 時使用，取 `master` 最新 Release / CI |
 | 完整性修正 | [osm0sis/PlayIntegrityFork](https://github.com/osm0sis/PlayIntegrityFork) | 抓取並套用最新指紋與系統屬性 | 優先取 `main` 分支最新 `Android CI` 產物 |
+| 應用列表隱藏 | [frknkrc44/HMA-OSS](https://github.com/frknkrc44/HMA-OSS) | Zygisk 層隱藏 Root／LSPosed／Shizuku／檢測類 App 與開發人員選項（**切勿隱藏 `gr.nikolasspyr.integritycheck`，避免 `APP_UID_MISMATCH (-7)`**） | 取最新 Release（Zygisk 模組 ZIP＋管理器 APK） |
 | 相簿無限備份（選用） | [Rev4N1/GPhotosUnlimited](https://github.com/Rev4N1/GPhotosUnlimited) | 透過 Zygisk 偽裝 Google Photos（不改 `/system`、不影響認證） | 優先取 `main` 分支最新 `Android CI` 產物 |
 | 第三方 Recovery（選用） | [OrangeFox Official](https://orangefox.download/) / [Pixel Tensor AIO](https://github.com/leegarchat/twrp_device_google_pixels) | 自訂觸控 Recovery（不影響四項認證） | 獨立 `recovery` 分區用官方版；Pixel `vendor_boot` 用 AIO 版 |
 
@@ -659,15 +660,16 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 預期在「已完成」清單中看到：**你的手機符合安全性規範**，且無未通過認證警告。
 
-### 4. Google 訊息 RCS 即時通訊檢查
+### 4. Google 訊息 RCS 即時通訊檢查（以實測發訊為準）
 
-開啟 **Google 訊息（`com.google.android.apps.messaging`）** → 右上角頭像 → **「訊息」設定 → RCS 即時通訊**，或直接以 ADB 開啟設定頁：
+1. 開啟 **Google 訊息（`com.google.android.apps.messaging`）** → 右上角頭像 → **「訊息」設定 → RCS 即時通訊**，或直接以 ADB 開啟設定頁：
 
 ```powershell
 adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.RcsSettingsActivity'"
 ```
 
-預期顯示：**RCS 即時通訊狀態：已連線**（不可停留在「連線中斷」或狀態碼 `4001`）。
+2. 確認狀態顯示 **RCS 即時通訊狀態：已連線**（不可停留在「連線中斷」或狀態碼 `4001`）。
+3. **實測收發驗證（最終判準）**：進入 Google 訊息內的 **Gemini** 對話（或其他已啟用 RCS 的對象），實際發送一則 RCS 訊息並確認**成功送出且收到回覆**，同時確認 `logcat` 無 `TachyonPhoneRegistration` 的 `PERMISSION_DENIED`。設定頁顯示「已連線」僅代表 Jibe ACS 配置通過（`ConfiguredState`），不代表 Tachyon／Tachygram 傳訊通道已打通。
 
 ### 5. 全項目通過指標總表（★ 為終極目標）
 
@@ -676,7 +678,7 @@ adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.
 | **★ Play 安全防護認證（終極目標）** | Play 商店「設定 → 關於」顯示 **裝置已獲得認證** |
 | **★ Play Integrity 判定（終極目標）** | Play 商店「檢查完整性」回傳 `[MEETS_BASIC_INTEGRITY, MEETS_DEVICE_INTEGRITY, MEETS_STRONG_INTEGRITY]`（三綠 Strong） |
 | **★ Google Pay 安全性規範（終極目標）** | `TapDiagnosticsActivity`（或 Google 錢包「感應付款設定」）的「已完成」清單顯示 **你的手機符合安全性規範／手機符合安全性規定**，且無未通過認證警告 |
-| **★ Google 訊息 RCS 即時通訊（終極目標）** | Google 訊息「RCS 即時通訊」頁面顯示 **RCS 即時通訊狀態：已連線**，對應設定快取 `mVersion >= 1` |
+| **★ Google 訊息 RCS 即時通訊（終極目標）** | Google 訊息「RCS 即時通訊」顯示 **已連線**（`mVersion >= 1`），**且實測向 Gemini 發送 RCS 訊息成功並收到回覆**，`logcat` 無 `TachyonPhoneRegistration` `PERMISSION_DENIED` |
 | **★ 既有 LSPosed 模組維持啟用（終極目標前提）** | 原先已啟用的全部 LSPosed / Xposed 模組與作用域皆維持啟用狀態（不可為通過認證而停用），且 `/data/adb/lspd/log/modules_*.log` 確認模組正常載入與運作 |
 | **核心模式（GKI 2.0 / 非 LKM）** | `ksu_susfs show variant` 回傳 `GKI`；`lsmod` 無任何 `ksu` 模組（`NO_KSU_LKM_LOADED`）；`init_boot` 維持原廠 |
 | **SUSFS** | `ksu_susfs show version` 回報核心版本（例：`v2.4.0`）；`susfs4ksu` 模組狀態顯示 `status: ✅ SuS ඞ` |
@@ -692,7 +694,7 @@ adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.
    adb shell 'su -c "ls -la /data/adb/teesim/keybox.xml; cat /data/adb/teesim/injected.json; grep -iE \"PatchAttest|keybox|revok|error|fail|warn\" /data/adb/teesim/log/teesim.log | tail -n 30"'
    ```
    - 若出現 Keybox 被撤銷（revoked）或過期：回到 [https://keybox.kowx712.cc/](https://keybox.kowx712.cc/) 重新下載最新第一個檔案覆蓋 `/data/adb/teesim/keybox.xml`（`chmod 600`），`TEESimulator` 會自動熱載入。
-   - **誤判排除**：新版 RKP Keybox 的 `ProvisioningInfo`（OID `1.3.6.1.4.1.11129.2.1.30`）CBOR 擴充中可能出現 Key 8 = `"orange"`，實測這不影響三綠 Strong 通過；只要序號不在 Google CRL 撤銷名單且未超過憑證效期，應優先排查下方 PIF 指紋與核心字串偽裝。
+   - **RKP 憑證欄位檢核**：新版 RKP Keybox 的中繼憑證 cert `[1]`（OID `1.3.6.1.4.1.11129.2.1.30`）CBOR 擴充包含核發數（Key 1）、品牌（Key 3）、核准狀態與裝置類型（Key 5：`APPROVED` / `NOT_APPROVED` 與 `PHONE` / `TABLET`）、修補日（Key 7）及解鎖標記（Key 8 = `"orange"`）。實測 Play Integrity 三綠 Strong 目前仍放行帶 `8: "orange"` 的 RKP 憑證；但排查較嚴格後端（如 RCS Tachyon）時，優先挑選未在 CRL 名單、未過期且標記為 `APPROVED` + `PHONE` 的 Keybox，再排查下方 PIF 指紋、HMA-OSS 與核心字串偽裝。
    - 若 `injected.json` 異常或日誌無 `PatchAttest`：重啟 `keystore2` 讓守護進程重新注入（`adb shell "su -c 'kill \$(pidof keystore2)'"`），或確認 `config.json` 的 `apps` 涵蓋 `com.google.android.gms`、`com.google.android.gsf`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 與 `com.google.android.apps.messaging`（Google 訊息會直接請求 StrongBox ID Attestation，未加入在一加機型上會報 `rc=-66 CANNOT_ATTEST_IDS`；一加等 TEE 損壞機型確認 `"mode": "generation"`）。
 
 2. **核對安全修補程式日期（Patch Level）一致**：
@@ -709,15 +711,19 @@ adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.
    - 若 `Estimated Expiry` 已過期或尚未產生 `custom.pif.prop`，先執行 `sh /data/adb/modules/playintegrityfork/action.sh`。
    - **當 `autopif4.sh` 抓到過期 Canary 或無效預覽版時**：若重跑 Action 後依然只能抽到已遭 Google 淘汰的 Canary 版本（例 `ZP11.261016.008`）或被拒的 Android 18 Beta（例 `DP21.*`），改從 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 挑選仍在效期內的穩定 Beta 指紋（例 `betas/cinnamonbun/cubs.pif.prop`，Android 17 QPR3 Beta `DP11.*`），保留既有 `spoofBuild=1`、`spoofProps=1`、`spoofProvider=0`、`spoofSignature=0` 寫入 `custom.pif.prop`，同步對齊 `TEESimulator` 的 `patchLevel`，再執行 `sh /data/adb/modules/playintegrityfork/killpi.sh` 重驗。
 
-4. **檢查 SUSFS 核心字串偽裝（`spoof_uname=2`）與開機參數隱藏（`spoof_cmdline=1`）**：
+4. **檢查 SUSFS 核心字串偽裝（`uname` + `/proc/version`）、開機參數與 `HMA-OSS` 隱藏強化**：
    ```powershell
-   adb shell 'su -c "uname -a; grep -E \"verifiedbootstate|device_state\" /proc/bootconfig; grep -E \"^(spoof_uname|spoof_cmdline|kernel_version|kernel_build)=\" /data/adb/susfs4ksu/config.sh"'
+   adb shell 'su -c "uname -a; grep -E \"verifiedbootstate|device_state\" /proc/bootconfig; grep -E \"^(spoof_uname|spoof_cmdline|vbmeta_size|avc_log_spoofing|force_hide_lsposed|kernel_version|kernel_build)=\" /data/adb/susfs4ksu/config.sh; /data/adb/ksu/bin/ksu_susfs config list_all"'
    ```
-   - DroidGuard 會封鎖含有第三方關鍵字的核心 `uname` 字串（如 `OP-WILD`、`OP-BAKASU-*`），也會檢查 `/proc/bootconfig` 是否暴露 `verifiedbootstate = "orange"` 或 `device_state = "unlocked"`。
+   - DroidGuard 會封鎖含有第三方關鍵字的核心 `uname` 與 `/proc/version` 字串（如 `OP-WILD`、`OP-BAKASU-*`），也會檢查 `/proc/bootconfig` 是否暴露 `verifiedbootstate = "orange"` 或 `device_state = "unlocked"`。
    - 至 [luigimak/oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version)（一加查 `data/oneplus.json`）查詢對應目前韌體版本的原廠 `kernel_version` 與 `kernel_build` 字串，寫入 `/data/adb/susfs4ksu/config.sh` 並設定：
      - `spoof_uname=2`（必須設 `2` 於 `post-fs-data` 階段、Zygote 啟動前套用；設 `1` 過晚）
-     - `spoof_cmdline=1`（將 `/proc/bootconfig` 偽裝為 `green` 與 `locked`）
-   - 改完後**重開機**，確認 `uname -a` 已呈現原廠字串且 `/proc/bootconfig` 顯示 `"green"` 與 `"locked"`。
+     - `spoof_cmdline=1`（偽裝 `/proc/bootconfig`）
+     - `vbmeta_size=<getprop ro.boot.vbmeta.size>`（例 `18304`）、`avc_log_spoofing=1`、`force_hide_lsposed=1`
+   - **同步寫入 BakaSU 持久化 SUSFS 設定**：部分核心開機時會以 `ksu_susfs config` 覆寫 `config.sh`；額外執行 `ksu_susfs config avc_log_spoofing add` 與 `ksu_susfs config hide_sus_mnts_for_non_su_procs add` 鎖定持久生效。
+   - **隱藏 `/proc/version` 自訂核心字串**：`spoof_uname=2` 只攔截 `uname()` 系統呼叫，不會改寫 `/proc/version`。建立 `/data/adb/service.d/00_kver.sh` 於開機寫出原廠 GKI 字串至 `/dev/.kver`（權限 `0444`、SELinux 標籤設 `u:object_r:system_file:s0`，切勿設 `proc_version` 否則 tmpfs 拒絕），並在 `/data/adb/susfs4ksu/sus_open_redirect.txt` 加入 `/proc/version /dev/.kver 0 3`。驗證時以 `dmesg | grep susfs_open_redirect` 確認一般 App 觸發重定向（`su` 與 `adb shell` 不在 `uid_scheme=3` 範圍內，直接用 shell 讀 `/proc/version` 看到原字串屬正常現象）。
+   - **部署 `HMA-OSS` 隱藏應用列表與開發人員選項**：安裝 `frknkrc44/HMA-OSS`（Zygisk 模組＋管理器），對 `com.google.android.gms`、`com.google.android.gsf`、`com.android.vending`、`com.google.android.apps.messaging`、`com.google.android.apps.walletnfcrel` 套用黑名單隱藏 Root／LSPosed／Shizuku／檢測類 App 與開發人員選項（`adb_enabled=0`、`development_settings_enabled=0`）。**關鍵避坑**：不可將 `gr.nikolasspyr.integritycheck` 加入 `vending`／`gms` 的隱藏清單，否則 Play Integrity 驗證會直接報 `APP_UID_MISMATCH (-7)`。
+   - 改完後**重開機**，確認 `uname -a` 呈現原廠字串、`dmesg` 出現 `/proc/version` 重定向紀錄，且 `HMA-OSS` 顯示 `[✅ System service loaded]`。
 
 5. **檢查 SUSFS 與 `ksud` 完整性（含硬連結誤覆寫免重刷急救法）**：
    ```powershell
@@ -741,14 +747,19 @@ adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.
      3. 等 GMS 自動拉起後，開啟 **Google 錢包** → 右上角頭像 → **付款設定** 觸發即時認證，確認清單顯示 **已新增卡片** 與 **手機符合安全性規定**。
    - **備用重置法（僅在無綁定卡片或無損法無效時使用）**：確認無未備份卡片後，再清除 `com.google.android.apps.walletnfcrel` 資料、移除 `last_attestation_result*` 與 `android_pay*` 並完整重開機。
 
-7. **無損解除 Google 訊息 RCS「連線中斷（狀態碼 4001）」30 天停用快取鎖死（保留訊息資料庫）**：
-   - 若 Play Integrity 已三綠 Strong 且 `com.google.android.apps.messaging` 已加入硬體證明目標清單，但 RCS 仍停留在 **「連線中斷（狀態碼 4001）」** 且反覆開關無效，即時檢視 `logcat --uid=<messaging_uid>` 常可見 `DISABLED_BY_CONFIG_VERSION_ZERO_POSITIVE_VALIDITY` 與 `Configuration is still valid`。原因為先前掉認證時，Google Jibe ACS 下發了 `mVersion=0`、效期 30 天（`mValiditySecs=2592000`）的停用設定快取，狀態機在 `CheckPreconditionsState` 會直接跳過伺服器連線。
-   - **無損清除停用快取（不執行 `pm clear`，完整保留 `bugle_db` 與本機設定）**：
-     1. 執行 `am force-stop com.google.android.apps.messaging`，並先備份下列兩檔。
-     2. 以 XML／Python 解析這兩檔（切勿直接用 `sed` 取代 `&quot;` 字串，避免 `&` 展開破壞 JSON），移除對應 SIM 的 `provisioning_engine_rcs_configuration*` 節點（或將其 JSON 內的 `mValiditySecs` 改為 `0`），推回時維持原擁有者（`u0_a138`）、權限 `0660` 與 SELinux 標籤 `u:object_r:privapp_data_file:s0:c512,c768`：
-        - `/data/data/com.google.android.apps.messaging/shared_prefs/provisioning_engine_state_cache_<ICCID>.pref.xml`
-        - `/data/data/com.google.android.apps.messaging/shared_prefs/bugle.xml`
-     3. 重新開啟 `RcsSettingsActivity`，狀態會跳為「連線中…」，約 10 至 20 秒內向 Jibe ACS 取回有效設定（`mVersion=1`）並恢復 **「RCS 即時通訊狀態：已連線」**。
+7. **Google 訊息 RCS 深度排錯（區分「本地 `4001` 快取鎖死」與「設定頁已連線但 `TachyonPhoneRegistration PERMISSION_DENIED`」）**：
+   - **情境 7A：本地 30 天停用快取鎖死（`DISABLED_BY_CONFIG_VERSION_ZERO_POSITIVE_VALIDITY`）**
+     - 若 Play Integrity 已三綠 Strong 且 `com.google.android.apps.messaging` 已加入硬體證明目標清單，但 RCS 仍停留在 **「連線中斷（狀態碼 4001）」** 且反覆開關無效，`logcat --uid=<messaging_uid>` 顯示 `Configuration is still valid` 時，原因為先前掉認證期間 Jibe ACS 下發了 `mVersion=0`、效期 30 天（`mValiditySecs=2592000`）的停用快取，狀態機直接跳過伺服器連線。
+     - **無損清除停用快取（不執行 `pm clear`，保留 `bugle_db`）**：先 `am force-stop com.google.android.apps.messaging` 並備份下列兩檔，以 XML／Python 移除對應 SIM 的 `provisioning_engine_rcs_configuration*` 節點（或將 JSON 內 `mValiditySecs` 改為 `0`；切勿直接用 `sed` 取代 `&quot;`），推回時維持原擁有者（`u0_a138`）、權限 `0660` 與 SELinux 標籤 `u:object_r:privapp_data_file:s0:c512,c768`：
+       - `/data/data/com.google.android.apps.messaging/shared_prefs/provisioning_engine_state_cache_<ICCID>.pref.xml`
+       - `/data/data/com.google.android.apps.messaging/shared_prefs/bugle.xml`
+     - 重開 `RcsSettingsActivity` 約 10 至 20 秒內取回 `mVersion=1`，再依第九節第 4 點向 Gemini 實測發訊。
+   - **情境 7B：設定頁顯示「已連線」，但向 Gemini／聯絡人傳訊失敗（`TachyonPhoneRegistration: PERMISSION_DENIED`）**
+     - 特徵：Jibe ACS 流程（`VerifyMsisdnState` → `RequestAttestationState` HTTP 200 → `RequestWithMsisdnTokenState` HTTP 200 → `ConfiguredState`）與匿名 Tachyon（`AnonymousRegistrationProvider`）皆成功，但最後一步呼叫 `DroidGuard` 並向 `instantmessaging-pa-jms-ap.googleapis.com:443` 發送門號 `RegisterRequest` 時回傳 `PERMISSION_DENIED: The caller does not have permission`。長期失敗常伴隨 `bugle_db` 內的 `scytale_*_prekeys` 累積數十萬筆異常列。
+     - **三階段排錯順序**：
+       1. **完整備份與環境補強**：先備份 `/data/user/0/com.google.android.apps.messaging`（與 `user_de`）及已安裝的新版 Google 訊息 APK；依上方第 4 點裝妥 `HMA-OSS` 與 `SUSFS` 強化（含 `/proc/version` 重定向），並選用 `APPROVED` + `PHONE` 的有效 Keybox。
+       2. **精準重置快取（嚴禁觸動 `android_pay`）**：停止 Google 訊息並終止 `com.google.android.gms.unstable`，清除 GMS 的 `dg.db*`、`app_dg_cache/*` 與 `constellation*`（先備份，切勿動 `android_pay` 以免刪卡），經使用者同意備份後視需要清除 Google 訊息資料並補齊電話／聯絡人權限重測。
+       3. **Google 官方解除註冊與冷卻期鐵律**：若仍回 `PERMISSION_DENIED`，先在 Google 訊息設定頁手動關閉 RCS（確認 `DisableRcsWorker` 送出），再開啟 [https://messages.google.com/disable-chat](https://messages.google.com/disable-chat) 完成門號簡訊解除註冊。網頁提交約 10 分鐘後（或短時間多次重連後），Jibe ACS 會改回傳 `mVersion=0`（狀態碼 `4001`）。**一旦伺服器主動回傳 `4001`，立刻關閉 RCS 開關並停止任何重試**，靜置 **24 至 48 小時**待伺服器冷卻釋放後再一次性重開並實測向 Gemini 發訊；若冷卻結束後 ACS 恢復正常但門號 Tachyon 仍回 `PERMISSION_DENIED`，再以暫時停用 `zygisksu` 重開機做二分法，區分 Zygisk／LSPosed 痕跡與 RKP Keybox `8: "orange"` 的歸因。
 
 ---
 
@@ -796,7 +807,7 @@ adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.
 3. **核對目標清單、修補日期與核心字串偽裝**：在 `Tricky-Addon` WebUI 確認僅精準勾選必要項目（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel`、`com.google.android.apps.messaging` 與需隱藏的金融／偵測 App，勿整機全選），確認安全修補日期已與 PIF 一致；並確認 `/data/adb/susfs4ksu/config.sh` 已啟用 `spoof_uname=2`（填原廠 `kernel_version`/`kernel_build`）與 `spoof_cmdline=1`。
 4. **先驗 Play Integrity 三綠 Strong 與 Play 安全防護認證**：進 Play 商店 → 設定 → 一般 → 開發人員選項 → **檢查完整性** 確認回到三綠；再到「關於」點 **「修正裝置問題」**（不需清資料即可直接刷新為 **裝置已獲得認證**）。
 5. **無損解除 Google Pay 失敗快取鎖死**：若 Play Integrity 已三綠 Strong 但 Google 錢包仍顯示不符合安全性規範，代表 GMS 快取仍停留在先前的失敗紀錄。依第九節第 6 節第 6 點採無損方式僅移除 `TapAndPayServiceStorage.xml` 的 `last_attestation_result*` 兩行並將 `android_pay` 的 `Wallets.fails_attestation` 改為 `0`（不刪卡片），再開啟 Google 錢包 → 頭像 → **付款設定** 即會恢復 **手機符合安全性規定**。
-6. **無損解除 Google 訊息 RCS 狀態碼 `4001` 鎖死**：確認 `com.google.android.apps.messaging` 已納入硬體證明清單後，若 RCS 仍顯示「連線中斷（狀態碼 4001）」，依第九節第 6 節第 7 點無損清除兩份 XML 中的過期 `mVersion=0` 停用設定快取並重開 `RcsSettingsActivity`，即可即時重連回 **已連線**。
+6. **Google 訊息 RCS 檢核與解鎖（須實測向 Gemini 發訊）**：確認 `com.google.android.apps.messaging` 已納入硬體證明清單後，若顯示「連線中斷（狀態碼 4001）」先依第九節第 6 節第 7 點情境 7A 清除過期停用快取；若顯示已連線但向 Gemini 發訊失敗（`TachyonPhoneRegistration PERMISSION_DENIED`），依情境 7B 補強 `HMA-OSS`／`SUSFS` 並走官方解除註冊與 24–48 小時冷卻流程。
 
 ---
 

@@ -565,7 +565,7 @@ adb shell "su -c 'sh /data/local/tmp/post_actions.sh'"
 > - **原生未轉區的原廠系統（如 Pixel 8a Android 18 Beta 1）**：可不啟用 `PlayIntegrityFork`，單靠 `TEESimulator v4` 或 `OhMyKeymint`（修補日期設 `auto` 跟隨系統）即可三項認證全過，省去每月更新 PIF 指紋與手動對齊修補日期的步驟（僅需每 10 至 14 天換 Keybox）。
 > - **跨區刷機／第三方 ROM（如陸版硬體轉刷國際版 OxygenOS 16 的一加 13）**：實測停用 `PlayIntegrityFork` 後，無論搭配 `OhMyKeymint` 或 `TEESimulator v4` 皆會立刻掉成僅剩 `MEETS_BASIC_INTEGRITY`，**必須保留 `PlayIntegrityFork`** 偽裝合法指紋。
 
-1. **檢查 `PlayIntegrityFork` 產生的 `DEVICE_INITIAL_SDK_INT`**：執行 `playintegrityfork/action.sh` 後檢查 `custom.pif.prop`。若隨機選中 `DEVICE_INITIAL_SDK_INT >= 36` 的機型（例如 Pixel 10 系列），可能因要求 RKP Keybox 影響相容性；建議改用 `DEVICE_INITIAL_SDK_INT <= 35` 的有效 Pixel Beta / Canary 指紋（如 Pixel 8 / 9 系列），再執行 `sh /data/adb/modules/playintegrityfork/killpi.sh`。
+1. **檢查 `PlayIntegrityFork` 產生的指紋有效性**：執行 `playintegrityfork/action.sh` 後檢查 `custom.pif.prop` 的 `Estimated Expiry` 與版本號。若上游 `autopif4.sh` 剛好抽到已過期的 Canary（例 `ZP11.*`）或 Google 尚未放行的預覽版（例部分 Android 18 Beta `DP21.*`）導致掉回 Basic，可改從 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 取得當期有效的 Android 17 Beta 指紋（如 `betas/cinnamonbun/cubs.pif.prop`，保留 `spoofBuild=1`、`spoofProps=1`、`spoofProvider=0`、`spoofSignature=0`），對齊硬體證明模組的修補日期後執行 `sh /data/adb/modules/playintegrityfork/killpi.sh`。
 2. **若採用 `OhMyKeymint`**：
    - 將 `keybox.xml` 放至 `/data/misc/keystore/omk/keybox.xml`，務必設定擁有者為 `keystore`（`chown 1017:1017`）與權限 `0600`。
    - 於 `/data/misc/keystore/omk/injector.toml`（或 `Tricky-Addon` WebUI）在 `scoop` 加入 `com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 及必要 App（保留 `block_android_package = true`）。
@@ -584,7 +584,7 @@ cat <<EOF > /data/adb/teesim/config.json
   "profiles": {
     "default": {
       "keybox": "keybox.xml",
-      "mode": "patch",
+      "mode": "generation",
       "patchLevel": {
         "system": "$pif_patch",
         "vendor": "$pif_patch",
@@ -602,6 +602,7 @@ cat <<EOF > /data/adb/teesim/config.json
       "imei2": "",
       "apps": [
         "com.google.android.gms",
+        "com.google.android.gsf",
         "com.android.vending",
         "com.google.android.apps.walletnfcrel",
         "io.github.vvb2060.keyattestation"
@@ -678,7 +679,8 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    adb shell 'su -c "ls -la /data/adb/teesim/keybox.xml; cat /data/adb/teesim/injected.json; grep -iE \"PatchAttest|keybox|revok|error|fail|warn\" /data/adb/teesim/log/teesim.log | tail -n 30"'
    ```
    - 若出現 Keybox 被撤銷（revoked）或過期：回到 [https://keybox.kowx712.cc/](https://keybox.kowx712.cc/) 重新下載最新第一個檔案覆蓋 `/data/adb/teesim/keybox.xml`（`chmod 600`），`TEESimulator` 會自動熱載入。
-   - 若 `injected.json` 異常或日誌無 `PatchAttest`：重啟 `keystore2` 讓守護進程重新注入（`adb shell "su -c 'kill \$(pidof keystore2)'"`），或確認 `config.json` 的 `apps` 涵蓋 `com.google.android.gms` 與 `com.android.vending`。
+   - **誤判排除**：新版 RKP Keybox 的 `ProvisioningInfo`（OID `1.3.6.1.4.1.11129.2.1.30`）CBOR 擴充中可能出現 Key 8 = `"orange"`，實測這不影響三綠 Strong 通過；只要序號不在 Google CRL 撤銷名單且未超過憑證效期，應優先排查下方 PIF 指紋與核心字串偽裝。
+   - 若 `injected.json` 異常或日誌無 `PatchAttest`：重啟 `keystore2` 讓守護進程重新注入（`adb shell "su -c 'kill \$(pidof keystore2)'"`），或確認 `config.json` 的 `apps` 涵蓋 `com.google.android.gms`、`com.google.android.gsf` 與 `com.android.vending`（一加等 TEE 損壞機型確認 `"mode": "generation"`）。
 
 2. **核對安全修補程式日期（Patch Level）一致**：
    ```powershell
@@ -686,14 +688,25 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    ```
    - `custom.pif.prop` 的 `SECURITY_PATCH` 與 `TEESimulator` 宣告的 `osPatchLevel` / `vendorPatchLevel` / `bootPatchLevel` 必須對齊；若不一致，於 `/data/adb/teesim/config.json` 明確指定相同的 `YYYY-MM-05`。
 
-3. **檢查 PlayIntegrityFork 指紋過期與 Zygisk 掛載**：
+3. **檢查 PlayIntegrityFork 指紋過期、Canary 停更與 Zygisk 掛載**：
    ```powershell
    adb shell 'su -c "/data/adb/modules/zygisksu/bin/zygiskd status; cat /data/adb/modules/playintegrityfork/custom.pif.prop"'
    ```
    - 確認 `modules64` 有載入 `playintegrityfork` 且 `modules_with_issue:0`。
-   - 若 `Estimated Expiry` 已過期或尚未產生 `custom.pif.prop`，重新執行 `sh /data/adb/modules/playintegrityfork/action.sh`。
+   - 若 `Estimated Expiry` 已過期或尚未產生 `custom.pif.prop`，先執行 `sh /data/adb/modules/playintegrityfork/action.sh`。
+   - **當 `autopif4.sh` 抓到過期 Canary 或無效預覽版時**：若重跑 Action 後依然只能抽到已遭 Google 淘汰的 Canary 版本（例 `ZP11.261016.008`）或被拒的 Android 18 Beta（例 `DP21.*`），改從 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 挑選仍在效期內的穩定 Beta 指紋（例 `betas/cinnamonbun/cubs.pif.prop`，Android 17 QPR3 Beta `DP11.*`），保留既有 `spoofBuild=1`、`spoofProps=1`、`spoofProvider=0`、`spoofSignature=0` 寫入 `custom.pif.prop`，同步對齊 `TEESimulator` 的 `patchLevel`，再執行 `sh /data/adb/modules/playintegrityfork/killpi.sh` 重驗。
 
-4. **檢查 SUSFS 與 `ksud` 完整性（含硬連結誤覆寫免重刷急救法）**：
+4. **檢查 SUSFS 核心字串偽裝（`spoof_uname=2`）與開機參數隱藏（`spoof_cmdline=1`）**：
+   ```powershell
+   adb shell 'su -c "uname -a; grep -E \"verifiedbootstate|device_state\" /proc/bootconfig; grep -E \"^(spoof_uname|spoof_cmdline|kernel_version|kernel_build)=\" /data/adb/susfs4ksu/config.sh"'
+   ```
+   - DroidGuard 會封鎖含有第三方關鍵字的核心 `uname` 字串（如 `OP-WILD`、`OP-BAKASU-*`），也會檢查 `/proc/bootconfig` 是否暴露 `verifiedbootstate = "orange"` 或 `device_state = "unlocked"`。
+   - 至 [luigimak/oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version)（一加查 `data/oneplus.json`）查詢對應目前韌體版本的原廠 `kernel_version` 與 `kernel_build` 字串，寫入 `/data/adb/susfs4ksu/config.sh` 並設定：
+     - `spoof_uname=2`（必須設 `2` 於 `post-fs-data` 階段、Zygote 啟動前套用；設 `1` 過晚）
+     - `spoof_cmdline=1`（將 `/proc/bootconfig` 偽裝為 `green` 與 `locked`）
+   - 改完後**重開機**，確認 `uname -a` 已呈現原廠字串且 `/proc/bootconfig` 顯示 `"green"` 與 `"locked"`。
+
+5. **檢查 SUSFS 與 `ksud` 完整性（含硬連結誤覆寫免重刷急救法）**：
    ```powershell
    adb shell "su -c 'ls -lai /data/adb/ksud /data/adb/ksu/bin/ksu_susfs; /data/adb/ksud -V; /data/adb/ksu/bin/ksu_susfs show variant; /data/adb/ksu/bin/ksu_susfs show enabled_features'"
    ```
@@ -704,12 +717,16 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
      adb shell "chmod 755 /data/local/tmp/su && /data/local/tmp/su -c 'rm -f /data/adb/ksud && cp /data/local/tmp/su /data/adb/ksud && chmod 755 /data/adb/ksud && chown 0:0 /data/adb/ksud && chcon u:object_r:adb_data_file:s0 /data/adb/ksud 2>/dev/null; rm -f /data/local/tmp/su'"
      ```
 
-5. **清除 Play 商店與 Google Pay 舊認證快取後重開機重測**：
-   - 若 Play Integrity 已三綠 Strong，但 Google Pay 仍顯示「手機並不符合安全性規範」，通常為 GMS 兩處快取仍保留先前失敗結果：
-     - `/data/data/com.google.android.gms/shared_prefs/com.google.android.gms.tapandpay.service.TapAndPayServiceStorage.xml` 中的 `last_attestation_result=false` 與 `last_attestation_result_time`。
+6. **無損清除 Play 商店與 Google Pay 舊認證快取（保留已綁定卡片）**：
+   - **Play 安全防護認證停留「裝置未通過認證」**：先在 Play 商店 → 設定 → 關於 直接點擊 **「修正裝置問題」**，多數情況數秒內即可即時刷新為 **「這部裝置已通過 Play 安全防護認證」→「裝置已獲得認證」**，無須清除資料；若仍未更新再清除 Play 商店（`com.android.vending`）快取並執行 `sh /data/adb/modules/playintegrityfork/killpi.sh`。
+   - **Google Pay 仍顯示「手機並不符合安全性規範」（但 Play Integrity 已三綠 Strong）**：原因為 GMS 兩處本機快取保留了先前失敗紀錄（背景 `TapAndPayGcmTaskService` 預設每 12 至 24 小時才重跑）：
+     - `/data/data/com.google.android.gms/shared_prefs/com.google.android.gms.tapandpay.service.TapAndPayServiceStorage.xml` 的 `last_attestation_result=false` 與 `last_attestation_result_time`。
      - `/data/data/com.google.android.gms/databases/android_pay` 中 `Wallets.fails_attestation=1`。
-   - 處置方式：確認錢包無尚未備份的綁定卡後，清除 Google 錢包資料（`pm clear com.google.android.apps.walletnfcrel`）、移除 `TapAndPayServiceStorage.xml` 中的 `last_attestation_result` 兩行與舊 `android_pay*` 檔案，並**完整重開機**（避免 GMS 主進程持續持有舊檔案描述符）；開機後直接開啟 Google 錢包 → 頭像 → **付款設定** 觸發 Google 伺服器真實重驗。
-   - 若僅 Play 安全防護認證停留舊狀態，清除 Play 商店（`com.android.vending`）快取並執行 `sh /data/adb/modules/playintegrityfork/killpi.sh` 後重測。
+   - **無損保留卡片的精準清快取法（首選，絕不刪卡）**：切勿執行 `pm clear com.google.android.apps.walletnfcrel` 或刪除 `android_pay`（`PaymentCards` 與 `PaymentBundles` 存放已綁定卡片資料）。先備份上述兩檔，短暫停止 `com.google.android.apps.walletnfcrel` 與 `com.google.android.gms` 後：
+     1. 僅移除 `TapAndPayServiceStorage.xml` 中的 `last_attestation_result` 與 `last_attestation_result_time` 兩行（維持原始權限 `0660`、擁有者 `u0_a142:u0_a142` 與 SELinux 標籤 `u:object_r:privapp_data_file:s0:c512,c768`）。
+     2. 僅在 `android_pay` 執行 `UPDATE Wallets SET fails_attestation = 0;`（不異動其他資料表，推回時維持相同擁有者、權限與 SELinux 標籤，並以 `PRAGMA integrity_check` 確認 `ok`）。
+     3. 等 GMS 自動拉起後，開啟 **Google 錢包** → 右上角頭像 → **付款設定** 觸發即時認證，確認清單顯示 **已新增卡片** 與 **手機符合安全性規定**。
+   - **備用重置法（僅在無綁定卡片或無損法無效時使用）**：確認無未備份卡片後，再清除 `com.google.android.apps.walletnfcrel` 資料、移除 `last_attestation_result*` 與 `android_pay*` 並完整重開機。
 
 ---
 
@@ -737,7 +754,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
   3. **新增需隱藏 Root 的 App**：進 **`Tricky Addon`** WebUI → 勾選該 App → 按右下角 **保存**（即時生效）。
 - **情境 B：跨區刷機／第三方 ROM（保留 `PlayIntegrityFork`，如陸版轉國際版 OnePlus 13）**
   1. **每 10 至 14 天換 Keybox**：同上，透過 **`Tricky Addon`** WebUI → **密鑰 → 本機** 匯入（即時熱載入，免重開機）。
-  2. **每 4 至 6 週更新 PIF 指紋**：BakaSU 點一下 **`Play Integrity Fork`** 的 **Action**（確認輸出未抽到 `DEVICE_INITIAL_SDK_INT >= 36` 的 Pixel 10 系列，抽到就再按一次），記下新的 `SECURITY_PATCH`（例 `2026-12-05`）→ 進 **`Tricky Addon`** WebUI → 右上角選單 → **設定預設策略** → **只改 `System Patch`、`Vendor Patch`、`Boot Patch` 這 3 格**成同一個日期（其餘十幾格欄位一律保持原狀不動）→ 按 **保存**（即時熱載入，免重開機）。
+  2. **每 4 至 6 週更新 PIF 指紋**：BakaSU 點一下 **`Play Integrity Fork`** 的 **Action**（若 `autopif4.sh` 剛好抽到過期 Canary 或無效預覽版，改至 `Vagelis1608/get_the_canary_miner` 取用當期有效 Beta 指紋），記下新的 `SECURITY_PATCH`（例 `2026-11-05`）→ 進 **`Tricky Addon`** WebUI → 右上角選單 → **設定預設策略** → **只改 `System Patch`、`Vendor Patch`、`Boot Patch` 這 3 格**成同一個日期（其餘十幾格欄位一律保持原狀不動）→ 按 **保存**（即時熱載入，免重開機）。
   3. **新增需隱藏 Root 的 App**：進 **`Tricky Addon`** WebUI → 勾選該 App（一加等 TEE 損壞機型長按設為「**生成證書鏈**」）→ 按右下角 **保存**。
 
 ### 3. 其他可選工具維護對照
@@ -753,10 +770,10 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 若錯過到期日導致認證失效，無須重刷核心或重裝模組，依序執行即可恢復：
 
 1. **更新 Keybox（首要原因）**：短期 RKP Keybox 經常是「憑證直接過期」而非進入 CRL 撤銷名單。至 [https://keybox.kowx712.cc/](https://keybox.kowx712.cc/) 下載最新第一個檔案並透過 WebUI 匯入（`OhMyKeymint` 匯入後重啟 `keymint` 或重開機）。
-2. **重跑 `PlayIntegrityFork` Action**：在 BakaSU 模組頁點一下 `Play Integrity Fork` 的 **Action**。若輸出顯示抽到 `DEVICE_INITIAL_SDK_INT >= 36`（如 Pixel 10 系列）且未過 Strong，再按一次 Action 改抽 Pixel 8 / 9 系列（`<= 35`）。
-3. **核對目標清單與修補日期**：在 `Tricky-Addon` WebUI 確認僅精準勾選必要項目（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 與需隱藏的金融／偵測 App，勿整機全選數百個系統與 overlay 套件），並確認安全修補日期已與 PIF 一致。
-4. **先驗 Play Integrity 三綠 Strong**：進 Play 商店 → 設定 → 一般 → 開發人員選項 → **檢查完整性** 確認回到三綠；若「關於」仍停留在舊的未認證字樣，清除 Play 商店快取／資料後重開。
-5. **解除 Google Pay 失敗快取鎖死**：若 Play Integrity 已三綠 Strong 但 Google 錢包仍顯示不符合安全性規範，代表 GMS 快取仍停留在先前的失敗紀錄。依第九節第 5 點清掉 Google 錢包資料、`TapAndPayServiceStorage.xml` 的 attestation 欄位與 `android_pay*` 資料庫並**完整重開機**，開機後進 Google 錢包 → 頭像 → **付款設定** 即會觸發即時重驗恢復正常。
+2. **檢查並更新 `PlayIntegrityFork` 指紋**：在 BakaSU 模組頁點一下 `Play Integrity Fork` 的 **Action**；若上游 `autopif4.sh` 抓到已過期 Canary（例 `ZP11.*`）或無效預覽版導致仍只剩 Basic，改至 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 取用有效 Beta 指紋（如 `betas/cinnamonbun/cubs.pif.prop`）寫入 `custom.pif.prop` 並執行 `killpi.sh`。
+3. **核對目標清單、修補日期與核心字串偽裝**：在 `Tricky-Addon` WebUI 確認僅精準勾選必要項目（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 與需隱藏的金融／偵測 App，勿整機全選），確認安全修補日期已與 PIF 一致；並確認 `/data/adb/susfs4ksu/config.sh` 已啟用 `spoof_uname=2`（填原廠 `kernel_version`/`kernel_build`）與 `spoof_cmdline=1`。
+4. **先驗 Play Integrity 三綠 Strong 與 Play 安全防護認證**：進 Play 商店 → 設定 → 一般 → 開發人員選項 → **檢查完整性** 確認回到三綠；再到「關於」點 **「修正裝置問題」**（不需清資料即可直接刷新為 **裝置已獲得認證**）。
+5. **無損解除 Google Pay 失敗快取鎖死**：若 Play Integrity 已三綠 Strong 但 Google 錢包仍顯示不符合安全性規範，代表 GMS 快取仍停留在先前的失敗紀錄。依第九節第 6 點採無損方式僅移除 `TapAndPayServiceStorage.xml` 的 `last_attestation_result*` 兩行並將 `android_pay` 的 `Wallets.fails_attestation` 改為 `0`（不刪卡片），再開啟 Google 錢包 → 頭像 → **付款設定** 即會恢復 **手機符合安全性規定**。
 
 ---
 

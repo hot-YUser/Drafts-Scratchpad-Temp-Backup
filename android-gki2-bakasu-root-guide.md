@@ -908,8 +908,8 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    - **跨專案通用上游監聽服務（v2.3）**：部署於維護者私人外部主機的唯讀輕量容器（純出站 HTTPS 輪詢、不開對外埠、主機位址與存取權杖僅存於私人環境，不記載於公開文件），支援 `branch: "default"` 自動跟隨上游預設分支切換（如 `lineage-24.0 → lineage-24.1`）、GitHub 單分支／全分支 `*`、GitLab、`If-None-Match` ETag 省配額、路徑過濾（`path_filter`）、持久化滑動防抖（`debounce_mode: trailing`）、傘狀範圍吸收（`umbrella_scope`）與全子範圍自動升級（`promote_all_when_all_children_pending`），且不綁定單一專案。針對 `OP13_AOSP_KernelSU_SUSFS` 每 5 分鐘輪詢全部 9 個上游並採 **3 小時滑動靜默防抖**：
      - **四版齊發觸發（`scope=all`）**：共編底座（`LineageOS` 三倉追蹤 `default`、`gitlab:simonpunk/susfs4ksu` 限 `kernel_patches/`、`osm0sis/AnyKernel3`）變動，或 **4 套 Root 同時都進入 3 小時等待期**時，自動取消／吸收單套等待並統一進入四版齊發 3 小時倒數；倒數期間**全部 9 個上游**任一新提交（不論目錄）皆重置 3 小時計時，確認全部上游滿 3 小時無動作後合併發版。
      - **單套 Root 變動（`BakaSU`、`KernelSU`、`KernelSU-Next`、`SukiSU-Nova`，皆限 `kernel/` 與 `uapi/` 起算）**：獨立進入 3 小時倒數（期間該倉任何新提交皆重置計時）；若 3 小時內未遇上述四版齊發條件才單獨觸發該套 `root_flavors` 建置發版。
-   - **實戰排錯紀要（2026-12-11 兩項 CI 異常根因與根治）**：
-     1. **`tiann/KernelSU` PR `#4067` 導致 `10_enable_susfs_for_ksu.patch` 單一 Hunk 拒套**：`#4067` 將 `kernel/policy/allowlist.c` 的 `ksu_uid_should_umount()` 內 2 行局部變數宣告移至 `#else` 下方，導致上游補丁 Hunk #1 找不到前文脈絡。於 `scripts/susfs_helpers.py` 新增 `adapt-ksu-10-patch`，僅在偵測到新版佈局且上游補丁尚未同步時動態重寫該 Hunk（0 fuzz、0 offset），待 `simonpunk` 同步後自動退化為 no-op。
+   - **實戰排錯紀要（兩項 CI 異常根因與長期治本機制）**：
+     1. **官方 `tiann/KernelSU@main` 超前 `simonpunk/susfs4ksu` 補丁同步（1–3 天時間差）**：因官方 `KernelSU` 不維護 SUSFS，每逢 `tiann` 重構 `kernel/hook/` 或 `kernel/policy/`（如 `#4067`、`#4099`）時，`10_enable_susfs_for_ksu.patch` 會短暫拒套。於 `build_universal.yml` 改採通用自動相容保護取代一次性特例修補：單套 `kernelsu` 觸發若遇 `HEAD` 補丁衝突則乾淨略過（不紅燈、不重複發舊版，待 `simonpunk` 推送同步後由監聽自動補發）；四版齊發（`all`）則自動往回掃描最近 50 筆提交，回退至最新零衝突提交並重算版本碼，確保四版齊發永遠不斷鏈。
      2. **`SukiSU-Nova` 版本碼在 API 限流時回退為 `13000`**：`SukiSU-Nova@builtin:kernel/Makefile` 預設以未認證 `curl` 查 GitHub API 的 `main` 提交數，在共享 Runner 撞上每小時 60 次限流後回退改跑 `git rev-list --count main`，因原本僅 clone `builtin` 分支缺乏本地 `main` 而落回硬編碼預設值 `13000`。於 `Integrate Root` 補上 `git fetch --tags origin refs/heads/main:refs/heads/main`，徹底鎖定 `30007`（`30000 + main 提交數 - 4001`）不受 API 限流影響。
 
 #### (5) AOSP 17 / EvoX 新版更新標準流程（Zero-Context Runbook）

@@ -5,8 +5,9 @@
 > **終極目標（全部必須通過，缺一不可）**
 > 1. **Play 安全防護認證**：Play 商店顯示「裝置已獲得認證」
 > 2. **Play Integrity 判定**：三綠全過（`MEETS_BASIC_INTEGRITY`、`MEETS_DEVICE_INTEGRITY`、`MEETS_STRONG_INTEGRITY`）
-> 3. **Google Pay 安全性規範**：感應支付設定診斷顯示「你的手機符合安全性規範」，且無未通過認證提示
-> 4. **維持既有 LSPosed 模組啟用原狀**：設備上原本已啟用的 LSPosed / Xposed 模組與作用域必須**維持啟用原狀**（不可為了過關而停用既有模組），在全部模組正常運作的前提下通過前三項認證才算達成
+> 3. **Google Pay 安全性規範**：感應支付設定診斷顯示「你的手機符合安全性規範／手機符合安全性規定」，且無未通過認證提示
+> 4. **Google 訊息 RCS 即時通訊**：Google 訊息 → 設定 → RCS 即時通訊顯示「狀態：已連線」（無「連線中斷」或狀態碼 `4001`）
+> 5. **維持既有 LSPosed 模組啟用原狀**：設備上原本已啟用的 LSPosed / Xposed 模組與作用域必須**維持啟用原狀**（不可為了過關而停用既有模組），在全部模組正常運作的前提下通過前四項認證才算達成
 >
 > 若任一項未通過或有既有 LSPosed 模組被意外停用，皆視為未完成，必須依第九節的「未達成終極目標之深度查驗流程」逐層排查直到全數通過。
 
@@ -20,10 +21,10 @@
 
 | 使用者指令或情境 | 直接接手路徑 |
 | --- | --- |
-| **「EvoX／AOSP 17 ROM 有新更新」／提供新版 ROM ZIP** | 走 **保留資料升級**：先查 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 是否已有對應 `6.6.z` 通刷包（有則直接下載免重編，無則觸發 `build_universal.yml`）→ 照 **第十二節 4. (5)** 核對 ARB、Dirty Flash 系統與補刷核心 → 依第九節實機驗收 4 項終極目標 |
-| **原廠系統新機 Root 或 OTA 後補 Root** | 依第二節偵測機型與核心：Pixel／通用 GKI 走 **第三節情境 A**（`coolzyd9107`）；一加原廠 OOS 走 **第三節情境 B**（`huangdihd`）→ 接第四至九節驗收 4 項終極目標 |
-| **突然掉認證／Keybox 或 PIF 到期** | 直接跳 **第十節第 4 點（5 步自救 SOP）** → 依第九節實機驗收 4 項終極目標 |
-| **切換證明模擬工具或單獨更新模組** | 跳 **第八節三方案對照** 與 **第十節第 2–3 點** → 依第九節實機驗收 4 項終極目標 |
+| **「EvoX／AOSP 17 ROM 有新更新」／提供新版 ROM ZIP** | 走 **保留資料升級**：先查 [`hot-YUser/OP13_AOSP_KernelSU_SUSFS` Releases](https://github.com/hot-YUser/OP13_AOSP_KernelSU_SUSFS/releases) 是否已有對應 `6.6.z` 通刷包（有則直接下載免重編，無則觸發 `build_universal.yml`）→ 照 **第十二節 4. (5)** 核對 ARB、Dirty Flash 系統與補刷核心 → 依第九節實機驗收全部 5 項終極目標 |
+| **原廠系統新機 Root 或 OTA 後補 Root** | 依第二節偵測機型與核心：Pixel／通用 GKI 走 **第三節情境 A**（`coolzyd9107`）；一加原廠 OOS 走 **第三節情境 B**（`huangdihd`）→ 接第四至九節驗收全部 5 項終極目標 |
+| **突然掉認證／Keybox 或 PIF 到期** | 直接跳 **第十節第 4 點（6 步自救 SOP）** → 依第九節實機驗收全部 5 項終極目標 |
+| **切換證明模擬工具或單獨更新模組** | 跳 **第八節三方案對照** 與 **第十節第 2–3 點** → 依第九節實機驗收全部 5 項終極目標 |
 
 ### 2. 固定實機檔案與已定案技術棧（單一事實來源）
 
@@ -39,11 +40,11 @@
 
 1. **Anti-Rollback 閘門**：新版 ROM 的底包／韌體版本低於手機現有版本時，立刻中止刷入並回報風險。
 2. **CRC 驗證失敗閘門**：`OP13_AOSP_KernelSU_SUSFS` 的 `verify_crc.py` 輸出 `CRC FAIL` 或偵測到 `CONFIG_MODULE_SIG_FORCE=y` 時，先跑 `-f build_clean_baseline=true` 切分原因並回報差異清單，經使用者同意再啟動階段二，嚴禁盲刷。
-3. **錢包資料清除閘門**：因 Google Pay 失敗快取鎖死需執行 `pm clear com.google.android.apps.walletnfcrel` 前，先向使用者確認錢包內無未備份綁定卡。
+3. **錢包／訊息資料清除閘門**：解除 Google Pay 或 Google 訊息 RCS 失敗快取鎖死時一律優先採無損精準清除（見第九節第 6 節第 6–7 點）；若必須執行 `pm clear com.google.android.apps.walletnfcrel` 或 `pm clear com.google.android.apps.messaging`，務必先向使用者確認無未備份綁定卡與訊息資料。
 
 ### 4. 完成判準與收尾義務
 
-- **未在實機親驗通過文首全部 4 項終極目標（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、全部既有 LSPosed 模組維持啟用原狀，且 OnePlus 13 行動訊號正常）前，不得宣告完成**；任一項未過即依第九節第 5 點與第十節第 4 點反覆排查至全過。
+- **未在實機親驗通過文首全部 5 項終極目標（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、Google 訊息 RCS 已連線、全部既有 LSPosed 模組維持啟用原狀，且 OnePlus 13 行動訊號正常）前，不得宣告完成**；任一項未過即依第九節第 6 點與第十節第 4 點反覆排查至全過。
 - 驗收通過後，清除手機 `/data/local/tmp/` 與 Windows 暫存目錄；若本次遇到新踩坑或流程調整，主動更新本指南並同步 Commit／Push 至 `hot-YUser/Drafts-Scratchpad-Temp-Backup`。
 
 ---
@@ -61,14 +62,14 @@
 | 掛載元模組 | [Hybrid-Mount/meta-hybrid_mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) | KernelSU 掛載元模組（OverlayFS） | 優先取最新 Commit 對應 Release / CI 產物 |
 | 隱藏核心層 | [sidex15/susfs4ksu-module](https://github.com/sidex15/susfs4ksu-module) | SUSFS 使用者態控制模組與 `ksu_susfs` | 優先取預設分支最新 `Build and Release` CI 產物 |
 | Zygisk 實作 | [Dr-TSNG/ZygiskNext](https://github.com/Dr-TSNG/ZygiskNext) | 獨立 Zygisk 環境 | 取最新 Release |
-| 硬體證明模擬（三選一） | [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint) / [JingMatrix/TEESimulator](https://github.com/JingMatrix/TEESimulator) / [beakthoven/TrickyStoreOSS](https://github.com/beakthoven/TrickyStoreOSS) | 攔截或接管 `keystore2` 並以 Keybox 簽發證明鏈；三者互斥且皆可通過全部三項終極目標（差異見第八節） | `OhMyKeymint` 取 `master` 最新 CI（Android 13+）；`TEESimulator` 取 `dev` 最新 Release / CI；`TrickyStoreOSS` 取最新 Release |
+| 硬體證明模擬（三選一） | [qwq233/OhMyKeymint](https://github.com/qwq233/OhMyKeymint) / [JingMatrix/TEESimulator](https://github.com/JingMatrix/TEESimulator) / [beakthoven/TrickyStoreOSS](https://github.com/beakthoven/TrickyStoreOSS) | 攔截或接管 `keystore2` 並以 Keybox 簽發證明鏈；三者互斥且皆可通過全部四項認證目標（差異見第八節） | `OhMyKeymint` 取 `master` 最新 CI（Android 13+）；`TEESimulator` 取 `dev` 最新 Release / CI；`TrickyStoreOSS` 取最新 Release |
 | 證明模擬 WebUI（選用） | [KOWX712/Tricky-Addon-Update-Target-List](https://github.com/KOWX712/Tricky-Addon-Update-Target-List) | 繁體中文圖形管理介面，**同時支援 `OhMyKeymint`、`TEESimulator v4` 與 `TrickyStoreOSS`**（勾選 App、切換模式、設定修補日期、匯入 Keybox） | 優先取 `main` 最新 CI 產物（`v5.0-beta.4+`） |
 | Keybox 來源 | [keybox.kowx712.cc](https://keybox.kowx712.cc/) | 提供 `keybox.xml` | 下載列表第一個檔案 |
-| Xposed 框架（首選） | 原版 LSPosed（無公開載點） | 現代 Xposed 框架（Zygisk 模組），開啟全部模組亦不影響三項認證 | 由使用者提供 ZIP（例：`LSPosed-v2.2.2-7954-release.zip`），有提供時優先採用 |
+| Xposed 框架（首選） | 原版 LSPosed（無公開載點） | 現代 Xposed 框架（Zygisk 模組），開啟全部模組亦不影響四項認證 | 由使用者提供 ZIP（例：`LSPosed-v2.2.2-7954-release.zip`），有提供時優先採用 |
 | Xposed 框架（備用） | [JingMatrix/Vector](https://github.com/JingMatrix/Vector) | 公開開源 Xposed 框架（與原版 LSPosed 二選一，不可同時啟用） | 使用者未提供原版 LSPosed ZIP 時使用，取 `master` 最新 Release / CI |
 | 完整性修正 | [osm0sis/PlayIntegrityFork](https://github.com/osm0sis/PlayIntegrityFork) | 抓取並套用最新指紋與系統屬性 | 優先取 `main` 分支最新 `Android CI` 產物 |
 | 相簿無限備份（選用） | [Rev4N1/GPhotosUnlimited](https://github.com/Rev4N1/GPhotosUnlimited) | 透過 Zygisk 偽裝 Google Photos（不改 `/system`、不影響認證） | 優先取 `main` 分支最新 `Android CI` 產物 |
-| 第三方 Recovery（選用） | [OrangeFox Official](https://orangefox.download/) / [Pixel Tensor AIO](https://github.com/leegarchat/twrp_device_google_pixels) | 自訂觸控 Recovery（不影響三項認證） | 獨立 `recovery` 分區用官方版；Pixel `vendor_boot` 用 AIO 版 |
+| 第三方 Recovery（選用） | [OrangeFox Official](https://orangefox.download/) / [Pixel Tensor AIO](https://github.com/leegarchat/twrp_device_google_pixels) | 自訂觸控 Recovery（不影響四項認證） | 獨立 `recovery` 分區用官方版；Pixel `vendor_boot` 用 AIO 版 |
 
 ---
 
@@ -548,7 +549,7 @@ adb shell "su -c 'sh /data/local/tmp/post_actions.sh'"
 
 ### 硬體證明模擬三方案對比與設定（`OhMyKeymint` vs `TEESimulator v4` vs `TrickyStoreOSS`）
 
-三套方案在 Android 16（含解鎖後硬體 TEE 回傳 `-49` 的一加機型）與 Android 18 Beta 1（KeyMint 500 的 Pixel 機型）皆可完整通過三項終極認證目標，可依需求選擇：
+三套方案在 Android 16（含解鎖後硬體 TEE 回傳 `-49` 的一加機型）與 Android 18 Beta 1（KeyMint 500 的 Pixel 機型）皆可完整通過四項終極認證目標，可依需求選擇：
 
 | 比較項目 | `OhMyKeymint`（`1.3.0+`） | `TEESimulator v4` | `TrickyStoreOSS`（`v3.1+`） |
 | --- | --- | --- | --- |
@@ -562,15 +563,15 @@ adb shell "su -c 'sh /data/local/tmp/post_actions.sh'"
 > **多方案並存快速切換與 `PlayIntegrityFork` 自動同步注意**：三者資料目錄完全隔離（`/data/misc/keystore/omk/`、`/data/adb/teesim/`、`/data/adb/tricky_store/`）。留意 `TrickyStoreOSS` 安裝腳本會對 `teesim` 與 `oh_my_keymint` 建立 `remove` 標記，若想保留多套隨時停用切換，安裝後刪除 `remove` 改用 `disable` 即可。此外，`PlayIntegrityFork` 的 `autopif4.sh` 僅檢查目錄是否存在（`if [ -d /data/adb/teesim -o -d /data/adb/omk ]`）；若最終決定長用 `TrickyStoreOSS` 並希望 Action 自動更新 `/data/adb/tricky_store/security_patch.txt`，須移除或改名 `/data/adb/teesim` 與 `/data/adb/omk` 資料夾，否則腳本會只印手動提示而略過自動更新。
 
 > **原廠系統能否免裝 `PlayIntegrityFork`？（雙機實測結論）**：
-> - **原生未轉區的原廠系統（如 Pixel 8a Android 18 Beta 1）**：可不啟用 `PlayIntegrityFork`，單靠 `TEESimulator v4` 或 `OhMyKeymint`（修補日期設 `auto` 跟隨系統）即可三項認證全過，省去每月更新 PIF 指紋與手動對齊修補日期的步驟（僅需每 10 至 14 天換 Keybox）。
+> - **原生未轉區的原廠系統（如 Pixel 8a Android 18 Beta 1）**：可不啟用 `PlayIntegrityFork`，單靠 `TEESimulator v4` 或 `OhMyKeymint`（修補日期設 `auto` 跟隨系統）即可四項認證全過，省去每月更新 PIF 指紋與手動對齊修補日期的步驟（僅需每 10 至 14 天換 Keybox）。
 > - **跨區刷機／第三方 ROM（如陸版硬體轉刷國際版 OxygenOS 16 的一加 13）**：實測停用 `PlayIntegrityFork` 後，無論搭配 `OhMyKeymint` 或 `TEESimulator v4` 皆會立刻掉成僅剩 `MEETS_BASIC_INTEGRITY`，**必須保留 `PlayIntegrityFork`** 偽裝合法指紋。
 
 1. **檢查 `PlayIntegrityFork` 產生的指紋有效性**：執行 `playintegrityfork/action.sh` 後檢查 `custom.pif.prop` 的 `Estimated Expiry` 與版本號。若上游 `autopif4.sh` 剛好抽到已過期的 Canary（例 `ZP11.*`）或 Google 尚未放行的預覽版（例部分 Android 18 Beta `DP21.*`）導致掉回 Basic，可改從 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 取得當期有效的 Android 17 Beta 指紋（如 `betas/cinnamonbun/cubs.pif.prop`，保留 `spoofBuild=1`、`spoofProps=1`、`spoofProvider=0`、`spoofSignature=0`），對齊硬體證明模組的修補日期後執行 `sh /data/adb/modules/playintegrityfork/killpi.sh`。
 2. **若採用 `OhMyKeymint`**：
    - 將 `keybox.xml` 放至 `/data/misc/keystore/omk/keybox.xml`，務必設定擁有者為 `keystore`（`chown 1017:1017`）與權限 `0600`。
-   - 於 `/data/misc/keystore/omk/injector.toml`（或 `Tricky-Addon` WebUI）在 `scoop` 加入 `com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 及必要 App（保留 `block_android_package = true`）。
+   - 於 `/data/misc/keystore/omk/injector.toml`（或 `Tricky-Addon` WebUI）在 `scoop` 加入 `com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel`、`com.google.android.apps.messaging` 及必要 App（保留 `block_android_package = true`）。
    - 於 `/data/misc/keystore/omk/config.toml` 的 `[trust]` 區塊將 `security_patch`、`os_patchlevel`、`vendor_patchlevel`、`boot_patchlevel` 對齊為 `custom.pif.prop` 的 `SECURITY_PATCH`（`YYYY-MM-DD`），再執行 `touch /data/adb/omk/restart.keymint` 熱重啟 `keymint` 與 `sh /data/adb/modules/playintegrityfork/killpi.sh`。
-3. **若採用 `TrickyStoreOSS`**：將 `keybox.xml` 放至 `/data/adb/tricky_store/keybox.xml`（`chmod 600`）；透過 `Tricky-Addon` WebUI 勾選 Google 服務（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel`）與需隱藏的 App（解鎖後硬體 TEE 損壞的機型在包名後加 `!` 強制走憑證生成模式），並於 `/data/adb/tricky_store/security_patch.txt` 寫入 `all=<SECURITY_PATCH>`（或直接由 `playintegrityfork/action.sh` 自動寫入）。
+3. **若採用 `TrickyStoreOSS`**：將 `keybox.xml` 放至 `/data/adb/tricky_store/keybox.xml`（`chmod 600`）；透過 `Tricky-Addon` WebUI 勾選 Google 服務（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel`、`com.google.android.apps.messaging`）與需隱藏的 App（解鎖後硬體 TEE 損壞的機型在包名後加 `!` 強制走憑證生成模式），並於 `/data/adb/tricky_store/security_patch.txt` 寫入 `all=<SECURITY_PATCH>`（或直接由 `playintegrityfork/action.sh` 自動寫入）。
 4. **若採用 `TEESimulator`（對齊 `patchLevel` 與真實裝置識別欄位）**：部分解鎖後硬體 KeyMint 回傳 `-49`（`SECURE_HW_COMMUNICATION_FAILED`）的機型（如一加／高通裝置），`harvested.json` 會標記 `harvestFailed: true` 且裝置欄位留空，導致軟體 TA 簽發 ID Attestation 時出現 `attestation ID mismatch for manufacturer`。直接以設備真實屬性寫入 `/data/adb/teesim/config.json` 並對齊 `SECURITY_PATCH`（`TEESimulator` 監聽檔案變化並即時熱載入）：
 
 ```powershell
@@ -605,6 +606,7 @@ cat <<EOF > /data/adb/teesim/config.json
         "com.google.android.gsf",
         "com.android.vending",
         "com.google.android.apps.walletnfcrel",
+        "com.google.android.apps.messaging",
         "io.github.vvb2060.keyattestation"
       ]
     }
@@ -657,22 +659,33 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 預期在「已完成」清單中看到：**你的手機符合安全性規範**，且無未通過認證警告。
 
-### 4. 全項目通過指標總表（★ 為終極目標）
+### 4. Google 訊息 RCS 即時通訊檢查
+
+開啟 **Google 訊息（`com.google.android.apps.messaging`）** → 右上角頭像 → **「訊息」設定 → RCS 即時通訊**，或直接以 ADB 開啟設定頁：
+
+```powershell
+adb shell "su -c 'am start -n com.google.android.apps.messaging/.ui.appsettings.RcsSettingsActivity'"
+```
+
+預期顯示：**RCS 即時通訊狀態：已連線**（不可停留在「連線中斷」或狀態碼 `4001`）。
+
+### 5. 全項目通過指標總表（★ 為終極目標）
 
 | 驗證項目 | 預期通過指標 |
 | --- | --- |
 | **★ Play 安全防護認證（終極目標）** | Play 商店「設定 → 關於」顯示 **裝置已獲得認證** |
 | **★ Play Integrity 判定（終極目標）** | Play 商店「檢查完整性」回傳 `[MEETS_BASIC_INTEGRITY, MEETS_DEVICE_INTEGRITY, MEETS_STRONG_INTEGRITY]`（三綠 Strong） |
-| **★ Google Pay 安全性規範（終極目標）** | `TapDiagnosticsActivity`（或 Google 錢包「感應付款設定」）的「已完成」清單顯示 **你的手機符合安全性規範**，且無未通過認證警告 |
+| **★ Google Pay 安全性規範（終極目標）** | `TapDiagnosticsActivity`（或 Google 錢包「感應付款設定」）的「已完成」清單顯示 **你的手機符合安全性規範／手機符合安全性規定**，且無未通過認證警告 |
+| **★ Google 訊息 RCS 即時通訊（終極目標）** | Google 訊息「RCS 即時通訊」頁面顯示 **RCS 即時通訊狀態：已連線**，對應設定快取 `mVersion >= 1` |
 | **★ 既有 LSPosed 模組維持啟用（終極目標前提）** | 原先已啟用的全部 LSPosed / Xposed 模組與作用域皆維持啟用狀態（不可為通過認證而停用），且 `/data/adb/lspd/log/modules_*.log` 確認模組正常載入與運作 |
 | **核心模式（GKI 2.0 / 非 LKM）** | `ksu_susfs show variant` 回傳 `GKI`；`lsmod` 無任何 `ksu` 模組（`NO_KSU_LKM_LOADED`）；`init_boot` 維持原廠 |
 | **SUSFS** | `ksu_susfs show version` 回報核心版本（例：`v2.4.0`）；`susfs4ksu` 模組狀態顯示 `status: ✅ SuS ඞ` |
 | **元模組與 Zygisk** | `hybrid_mount` 顯示運行中；`zygiskd status` 顯示 `inject_state:1`、`modules64` 包含 `zygisk_lsposed`（或備用 `zygisk_vector`）與啟用的 Zygisk 模組、`modules_with_issue:0` |
 | **硬體證明模擬 + Keybox** | `OhMyKeymint`：`/data/misc/keystore/omk/keybox.xml` 為 `1017:1017` `600`，`keymint.log` 出現 `using attestation key` 且 `HalInfo` 修補日期與 PIF 一致；`TEESimulator`：`/data/adb/teesim/keybox.xml` 權限 `600`，`teesim.log` 出現 `PatchAttest: emitted` 或 `Simulate: emitted` 且無 `attestation ID mismatch`；`TrickyStoreOSS`：`/data/adb/tricky_store/keybox.xml` 權限 `600`，`logcat` 出現 `TrickyStoreOSS: Generating EC keypair` 或 `Patched generateKey chain` |
 
-### 5. 未達成終極目標之深度查驗流程
+### 6. 未達成終極目標之深度查驗流程
 
-若三項終極目標有任一項未通過（例如僅過 Basic / Device 未過 Strong、Play 商店顯示未獲得認證，或 Google Pay 跳出安全性警告），依序執行以下排查，直到全數通過：
+若四項認證或既有 LSPosed 模組有任一項未通過（例如僅過 Basic / Device 未過 Strong、Play 商店顯示未獲得認證、Google Pay 跳出安全性警告，或 Google 訊息 RCS 顯示「連線中斷」／狀態碼 `4001`），依序執行以下排查，直到全數通過：
 
 1. **檢查 TEESimulator 注入與 Keybox 有效性**：
    ```powershell
@@ -680,7 +693,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
    ```
    - 若出現 Keybox 被撤銷（revoked）或過期：回到 [https://keybox.kowx712.cc/](https://keybox.kowx712.cc/) 重新下載最新第一個檔案覆蓋 `/data/adb/teesim/keybox.xml`（`chmod 600`），`TEESimulator` 會自動熱載入。
    - **誤判排除**：新版 RKP Keybox 的 `ProvisioningInfo`（OID `1.3.6.1.4.1.11129.2.1.30`）CBOR 擴充中可能出現 Key 8 = `"orange"`，實測這不影響三綠 Strong 通過；只要序號不在 Google CRL 撤銷名單且未超過憑證效期，應優先排查下方 PIF 指紋與核心字串偽裝。
-   - 若 `injected.json` 異常或日誌無 `PatchAttest`：重啟 `keystore2` 讓守護進程重新注入（`adb shell "su -c 'kill \$(pidof keystore2)'"`），或確認 `config.json` 的 `apps` 涵蓋 `com.google.android.gms`、`com.google.android.gsf` 與 `com.android.vending`（一加等 TEE 損壞機型確認 `"mode": "generation"`）。
+   - 若 `injected.json` 異常或日誌無 `PatchAttest`：重啟 `keystore2` 讓守護進程重新注入（`adb shell "su -c 'kill \$(pidof keystore2)'"`），或確認 `config.json` 的 `apps` 涵蓋 `com.google.android.gms`、`com.google.android.gsf`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 與 `com.google.android.apps.messaging`（Google 訊息會直接請求 StrongBox ID Attestation，未加入在一加機型上會報 `rc=-66 CANNOT_ATTEST_IDS`；一加等 TEE 損壞機型確認 `"mode": "generation"`）。
 
 2. **核對安全修補程式日期（Patch Level）一致**：
    ```powershell
@@ -728,6 +741,15 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
      3. 等 GMS 自動拉起後，開啟 **Google 錢包** → 右上角頭像 → **付款設定** 觸發即時認證，確認清單顯示 **已新增卡片** 與 **手機符合安全性規定**。
    - **備用重置法（僅在無綁定卡片或無損法無效時使用）**：確認無未備份卡片後，再清除 `com.google.android.apps.walletnfcrel` 資料、移除 `last_attestation_result*` 與 `android_pay*` 並完整重開機。
 
+7. **無損解除 Google 訊息 RCS「連線中斷（狀態碼 4001）」30 天停用快取鎖死（保留訊息資料庫）**：
+   - 若 Play Integrity 已三綠 Strong 且 `com.google.android.apps.messaging` 已加入硬體證明目標清單，但 RCS 仍停留在 **「連線中斷（狀態碼 4001）」** 且反覆開關無效，即時檢視 `logcat --uid=<messaging_uid>` 常可見 `DISABLED_BY_CONFIG_VERSION_ZERO_POSITIVE_VALIDITY` 與 `Configuration is still valid`。原因為先前掉認證時，Google Jibe ACS 下發了 `mVersion=0`、效期 30 天（`mValiditySecs=2592000`）的停用設定快取，狀態機在 `CheckPreconditionsState` 會直接跳過伺服器連線。
+   - **無損清除停用快取（不執行 `pm clear`，完整保留 `bugle_db` 與本機設定）**：
+     1. 執行 `am force-stop com.google.android.apps.messaging`，並先備份下列兩檔。
+     2. 以 XML／Python 解析這兩檔（切勿直接用 `sed` 取代 `&quot;` 字串，避免 `&` 展開破壞 JSON），移除對應 SIM 的 `provisioning_engine_rcs_configuration*` 節點（或將其 JSON 內的 `mValiditySecs` 改為 `0`），推回時維持原擁有者（`u0_a138`）、權限 `0660` 與 SELinux 標籤 `u:object_r:privapp_data_file:s0:c512,c768`：
+        - `/data/data/com.google.android.apps.messaging/shared_prefs/provisioning_engine_state_cache_<ICCID>.pref.xml`
+        - `/data/data/com.google.android.apps.messaging/shared_prefs/bugle.xml`
+     3. 重新開啟 `RcsSettingsActivity`，狀態會跳為「連線中…」，約 10 至 20 秒內向 Jibe ACS 取回有效設定（`mVersion=1`）並恢復 **「RCS 即時通訊狀態：已連線」**。
+
 ---
 
 ## 十、日常維護週期、三工具操作與掉認證自救 SOP
@@ -765,15 +787,16 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 | **更新 PIFork Action**（僅保留 PIFork 機型，每 4–6 週） | 點 Action 記下新日期 → **`Tricky Addon`** WebUI → **設定預設策略** 只改 `System / Vendor / Boot Patch` 3 格（熱載入） | 點 Action 記下新日期 → **`Oh My Keymint`** WebUI → **設定預設策略** 只改 `Security Patch` 1 格（未即時刷新再重啟 `keymint`） | 點 Action **自動同步 `security_patch.txt`**（前提：已移除 `/data/adb/teesim` 與 `/data/adb/omk`） |
 | **新增目標 App** | **`Tricky Addon`** WebUI 勾選（一加設「**生成證書鏈**」、Pixel 設「**修改證書鏈**」）→ 保存 | **`Oh My Keymint`** WebUI 勾選 → 保存並重開該 App（勿勾系統核心；該 App 既有系統 Keystore 金鑰會重置） | **`Tricky Store OSS`** WebUI 勾選（一加設「**生成證書鏈**」）→ 保存 |
 
-### 4. 突然掉認證的 5 步自救 SOP
+### 4. 突然掉認證的 6 步自救 SOP
 
 若錯過到期日導致認證失效，無須重刷核心或重裝模組，依序執行即可恢復：
 
 1. **更新 Keybox（首要原因）**：短期 RKP Keybox 經常是「憑證直接過期」而非進入 CRL 撤銷名單。至 [https://keybox.kowx712.cc/](https://keybox.kowx712.cc/) 下載最新第一個檔案並透過 WebUI 匯入（`OhMyKeymint` 匯入後重啟 `keymint` 或重開機）。
 2. **檢查並更新 `PlayIntegrityFork` 指紋**：在 BakaSU 模組頁點一下 `Play Integrity Fork` 的 **Action**；若上游 `autopif4.sh` 抓到已過期 Canary（例 `ZP11.*`）或無效預覽版導致仍只剩 Basic，改至 [Vagelis1608/get_the_canary_miner](https://github.com/Vagelis1608/get_the_canary_miner) 取用有效 Beta 指紋（如 `betas/cinnamonbun/cubs.pif.prop`）寫入 `custom.pif.prop` 並執行 `killpi.sh`。
-3. **核對目標清單、修補日期與核心字串偽裝**：在 `Tricky-Addon` WebUI 確認僅精準勾選必要項目（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel` 與需隱藏的金融／偵測 App，勿整機全選），確認安全修補日期已與 PIF 一致；並確認 `/data/adb/susfs4ksu/config.sh` 已啟用 `spoof_uname=2`（填原廠 `kernel_version`/`kernel_build`）與 `spoof_cmdline=1`。
+3. **核對目標清單、修補日期與核心字串偽裝**：在 `Tricky-Addon` WebUI 確認僅精準勾選必要項目（`com.google.android.gsf`、`com.google.android.gms`、`com.android.vending`、`com.google.android.apps.walletnfcrel`、`com.google.android.apps.messaging` 與需隱藏的金融／偵測 App，勿整機全選），確認安全修補日期已與 PIF 一致；並確認 `/data/adb/susfs4ksu/config.sh` 已啟用 `spoof_uname=2`（填原廠 `kernel_version`/`kernel_build`）與 `spoof_cmdline=1`。
 4. **先驗 Play Integrity 三綠 Strong 與 Play 安全防護認證**：進 Play 商店 → 設定 → 一般 → 開發人員選項 → **檢查完整性** 確認回到三綠；再到「關於」點 **「修正裝置問題」**（不需清資料即可直接刷新為 **裝置已獲得認證**）。
-5. **無損解除 Google Pay 失敗快取鎖死**：若 Play Integrity 已三綠 Strong 但 Google 錢包仍顯示不符合安全性規範，代表 GMS 快取仍停留在先前的失敗紀錄。依第九節第 6 點採無損方式僅移除 `TapAndPayServiceStorage.xml` 的 `last_attestation_result*` 兩行並將 `android_pay` 的 `Wallets.fails_attestation` 改為 `0`（不刪卡片），再開啟 Google 錢包 → 頭像 → **付款設定** 即會恢復 **手機符合安全性規定**。
+5. **無損解除 Google Pay 失敗快取鎖死**：若 Play Integrity 已三綠 Strong 但 Google 錢包仍顯示不符合安全性規範，代表 GMS 快取仍停留在先前的失敗紀錄。依第九節第 6 節第 6 點採無損方式僅移除 `TapAndPayServiceStorage.xml` 的 `last_attestation_result*` 兩行並將 `android_pay` 的 `Wallets.fails_attestation` 改為 `0`（不刪卡片），再開啟 Google 錢包 → 頭像 → **付款設定** 即會恢復 **手機符合安全性規定**。
+6. **無損解除 Google 訊息 RCS 狀態碼 `4001` 鎖死**：確認 `com.google.android.apps.messaging` 已納入硬體證明清單後，若 RCS 仍顯示「連線中斷（狀態碼 4001）」，依第九節第 6 節第 7 點無損清除兩份 XML 中的過期 `mVersion=0` 停用設定快取並重開 `RcsSettingsActivity`，即可即時重連回 **已連線**。
 
 ---
 
@@ -931,7 +954,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
 
 #### (5) AOSP 17 / EvoX 新版更新標準流程（Zero-Context Runbook）
 
-當使用者提供新版 Evolution X 或其他 LineageOS 系 AOSP 17 ROM ZIP 時，依序執行下列 5 步完成**保留資料升級（Dirty Flash）與四項終極目標驗收**：
+當使用者提供新版 Evolution X 或其他 LineageOS 系 AOSP 17 ROM ZIP 時，依序執行下列 5 步完成**保留資料升級（Dirty Flash）與全部 5 項終極目標驗收**：
 
 1. **核對實機與新版 ROM 資訊（純只讀）**：
    - 連線 ADB 確認目前系統、核心與槽位：`adb shell "uname -r; getprop ro.build.display.id; getprop ro.boot.slot_suffix; getprop ro.boot.prjname"`。
@@ -949,7 +972,7 @@ adb shell "su -c 'am start -n com.google.android.gms/.tapandpay.diagnostics.TapD
      - **方式 B（Recovery）**：直接 `adb sideload AK3-OP13-*.zip` 後重啟系統。
 4. **開機後實機驗收與清場（全部通過才算結案）**：
    - 透過 ADB 驗證：`uname -r`（`6.6.z-4k`）、`su -c "id"` 為 `uid=0`、`ksu_susfs show version` 為最新 `v2.4.x`、行動網路訊號正常、`Evolver → 偽裝` 仍為關閉狀態。
-   - 依第九節實機核對全部 **4 項終極目標**（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、全部既有 LSPosed 模組維持啟用原狀）；若任一項未過，依第十節第 4 點與第九節第 5 點排查修復至全過。
+   - 依第九節實機核對全部 **5 項終極目標**（Play 安全防護已認證、Play Integrity 三綠 `STRONG`、Google Pay 符合安全性規範、Google 訊息 RCS 已連線、全部既有 LSPosed 模組維持啟用原狀）；若任一項未過，依第十節第 4 點與第九節第 6 點排查修復至全過。
    - 全數通過後刪除本機暫存與手機 `/data/local/tmp/`；若本次累積新經驗，同步更新本指南並推送至 `hot-YUser/Drafts-Scratchpad-Temp-Backup`。
 
 ---

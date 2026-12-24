@@ -14,7 +14,7 @@
 - LLM 時代的新方法有：語意域條件式浮水印（ICLR 2026）、prompt injection 指紋 LLMPrint（2025）、黑箱主動指紋 LLMmap（USENIX Security 2025）、model family error space 的 ErrorTrace（NeurIPS 2025），以及用來做分布相等檢定的 Model Equality Testing（ICLR 2025）。
 - 數字層面：LLMmap 論文宣稱 8 次互動可辨識 42 個 LLM 版本、準確率超過 95%。CCS 2026 的 shadow API 稽核在可控測試中量到 LLMmap 96% accuracy、3% 偽陽性、5% 偽陰性，但在 24 個實測 endpoint 中有 45.83% 沒通過指紋驗證。MET 在 31 個 Llama endpoint 中發現 11 個的分布與 Meta 官方權重不同。
 - 限制同樣明確：2025 年《Are Robust LLM Fingerprints Adversarially Robust?》對 10 個近期方案做調適性攻擊，全部繞過且保留模型可用性。另一篇 2025 年稽核論文直接說，純軟體的方法在生產環境不可靠，真正可靠的硬證明要靠 TEE。任何指紋證據都是機率性的，法律上是證據，不是證明。
-- 學校情境：B200 推論機房通常跑 vLLM、SGLang、TGI 之類的 OpenAI 相容服務。第一步先用 `/v1/models`、`/metrics`、`/openapi.json` 看有沒有白送的模型名稱。沒有的話，依序做 tokenizer 指紋、LLMmap、logprobs 分布與官方權重對照。若是學校自己 fine-tune 過的模型，公開參考裡不存在那個 checkpoint，只能驗到 base 家族。
+- 學校情境：B200 推論機房通常跑 vLLM、SGLang、TGI 之類的 OpenAI 相容服務。第一步先用 `/v1/models`、`/metrics`、`/openapi.json` 看有沒有白送的模型名稱。沒有的話，依序做 tokenizer 指紋、行為題庫、LLMmap、logprobs 或 MET 分布與官方權重對照。兩個實戰限制要先記住：LLMmap 的 52 個模板停在 2024 世代，2025 後的主力模型多半不在名單，不能當必要條件；測試端沒有同級多卡 GPU 時，不能假設能下載權重自己跑 reference。若是學校自己 fine-tune 過的模型，公開參考裡不存在那個 checkpoint，只能驗到 base 家族。
 
 ---
 
@@ -136,7 +136,7 @@ Gloaguen 等（arXiv:2505.16723，ICLR 2026 oral）指出多數 LLM fingerprinti
 - 模型所有者教模型只對該語意域的 prompt 產生帶浮水印的回應；驗證時用該語意域的 query 去偵測指紋。
 - 論文宣稱指紋隱密，且對常見部署情境穩健。
 
-注意：這個方法需要在模型釋出前對模型做訓練或改造，對「已經發布、正在跑的開源模型」只能拿來辨識，不能拿來現場建立指紋。
+注意：這是事前主動植入（invasive）的路線，模型原作者必須在釋出前對模型做訓練或改造，並保存驗證用的金鑰與語意域設定。對已經發布的第三方開源權重模型，原作者沒有埋入這個訊號，驗證端也沒有金鑰，因此這個方法完全不能拿來事後辨識；它只適用於模型原作者在釋出前自行建立的保護。文獻把它歸在 fingerprinting 的研究範圍，但其操作形態偏模型浮水印，與本報告 2.2 節所說的非侵入式指紋不同。
 
 #### 4.3.2 LLMPrint：用 prompt injection 造指紋
 
@@ -160,9 +160,11 @@ Pasquini 等（arXiv:2407.15847，USENIX Security 2025）提出 LLMmap：
 - 設計上要能跨應用層：未知 system prompt、不同的取樣參數、甚至 RAG 或 Chain-of-Thought 框架都能處理。
 - GitHub repo（MIT）：<https://github.com/pasquini-dario/LLMmap>
 - repo 內含可直接用的 pretrained open-set 模型，以及 52 個 LLM 的行為模板；套件 0.2 已改用 PyTorch，與論文原始實驗不是一對一移植。
-- 新模型可透過 `make_dataset.py`、`add_new_template.py` 擴充，惟 README 註明目前加新模板只支援 Hugging Face 本地模型。
+- repo 最後一次 push 是 2025-07-24 的 `LLMmap0.2`。這 52 個模板的主力是 2023 到 2024 世代，例如 Qwen2/Qwen2.5、Llama 3.2、Gemma 2、Phi 3.5；沒有 DeepSeek-V3/R1、Qwen3、Llama 4、Gemma 3、Phi 4 等 2025 之後的主力開源模型。
+- 新模型可透過 `make_dataset.py`、`add_new_template.py` 擴充；README 註明目前加新模板只支援 Hugging Face 本地模型，需要自己跑候選權重。
+- `make_dataset.py` 本身已支援 OpenAI、Anthropic 等後端；若沒有本地大卡，可改寫 `add_new_template.py` 讓它也打外部可信的 OpenAI 相容推論 API 來建立新模板，不必自己載權重。使用時要註明該 API 的模型版本與量化設定。
 
-對學校的意義：如果學校的開源模型剛好落在它的 52 個名單，可直接跑；2026 的新模型要自己擴充，這時就需要大學機房的 GPU 或外部推論資源。
+對學校的意義：如果學校跑的開源模型不在這 52 個名單，預設 LLMmap 會把它判成名單外；LLMmap 只能當候選產生器之一，不能當 B 級門檻的必要條件。
 
 #### 4.3.4 ErrorTrace：模型家族的錯誤空間
 
@@ -182,9 +184,10 @@ Gao、Liang、Guestrin（arXiv:2410.20247，ICLR 2025）把 API 模型驗證形�
 - 使用者從 API 收集樣本，另外準備一份 reference distribution。
 - 用統計檢定判斷兩者是否來自同一分布。
 - 使用 Maximum Mean Discrepancy（MMD）與一個簡單的 string kernel，對各種扭曲（量化、浮水印、微調）中位數檢定力 77.4%，平均每個 prompt 用 10 個樣本。
+- MET 只需要 API 的文字輸出，用 Hamming string kernel 計算 MMD，不需要 logprobs；第 7 節的流程要把它獨立成一層，不能塞進 logprob 比對。
 - 應用在 2024 夏季四種 Llama 模型的 31 個商業 inference endpoint：其中 11 個的輸出分布與 Meta 公布的參考權重不同。
 
-注意：MET 回答的是「這個 API 是否等於某個已知模型」，不回答「這是哪個模型」。它需要你手上有參考分布（通常是官方權重產生的樣本）。
+注意：MET 回答的是「這個 API 是否等於某個已知模型」，不回答「這是哪個模型」。它需要你手上有參考分布（通常是官方權重產生的樣本）。另外，MET 本來就把量化、微調當成可能造成分布不同的扭曲；若 reference 是 BF16 官方權重而待測端是同模型的 FP8/NVFP4，檢定很可能會拒絕，這屬於「同模型不同精度」，不能直接當成模型替換。
 
 #### 4.3.6 Shadow API 稽核（CCS 2026）
 
@@ -224,6 +227,12 @@ Zhang 等（CCS 2026，*Real Money, Fake Models: Deceptive Model Claims in Shado
 | 管理員提供的啟動參數、權重 hash、TEE 認證 | 取決於學校 | 唯一可到確證的來源 | 自訂 fine-tune 只有這條路能說出名字 |
 
 重點：對開源權重模型，官方權重本身是公開的，所以不需要先買供應商 API 才能有 ground truth。
+
+**但有一個算力前提**：官方權重免費下載，不代表測試端跑得動。學校的 B200 機房可能跑 70B 以上甚至數百 B 的 MoE 模型；B200 單卡已有 180GB 級 VRAM，整機往往到 TB 級，一般筆電或單張消費級顯卡根本載不動。如果測試端沒有同級多卡機器，「自己下載官方權重跑 reference」就不現實。沒有本地大卡時的替代路線：
+
+- 用官方或信任的推論 API 產生參考樣本，報告中註明供應商、模型版本與量化設定，並把它當次級證據。若官方權重是 BF16 而 API 是 FP8/NVFP4，MET 會拒絕；這不代表模型不同。
+- 先靠 tokenizer 指紋、API metadata 與行為題庫縮小範圍；LLMmap 若模型在預設名單內才直接用，名單外就視為候選產生器缺席，不硬等它。
+- 擴充 LLMmap 名單時，改走 OpenAI 相容推論 API 建立新模板，不一定要在本地載權重（見 7.7）。
 
 ---
 
@@ -313,6 +322,7 @@ Cai、Shi、Zhao、Song（arXiv:2504.04715，2025-04）的結論：
 - 先問清楚 quota 與可接受的自動化頻率，請求之間加延遲與退避，避免把學校機房當壓力測試目標。
 - 測試用 prompt 不使用學校或個人機敏資料。
 - 原始回應留在本機暫存；要上傳公開 repo 的只有去識別後的摘要報告。
+- 算力前提：如果測試端沒有同級多卡 GPU，不預設能本地下載 70B 到 671B 的參考權重。先確認可用算力；不足時用外部可信推論 API 當次級參考，並把「同模型不同量化」與「不同模型」分開判斷。
 
 ### 7.2 我要收集的資料
 
@@ -364,7 +374,7 @@ Invoke-RestMethod -Uri "$env:LLM_BASE_URL/v1/models" -Headers $headers -TimeoutS
 6. 比分數：完全比對、差異率、向量的相關度。全部字串完全一致表示同一個 tokenizer；高相關表示同族群；差異大就排除。
 7. 若候選 tokenizer 相同（例如同系列多尺寸），把這群留到下一階段，用行為與 logprob 區分。
 
-注意：tokenizer 相同不代表同模型；這是初篩。chat template 與 system prompt 可能造成常數偏移，用差值法處理。
+注意：tokenizer 相同不代表同模型；這是初篩。chat template 與 system prompt 可能造成常數偏移，用差值法處理。若 API 支援 logprobs，回應裡的 token 字串與切分邊界本身就是比 `usage.prompt_tokens` 更直接的 tokenizer 證據；若請求經過中轉代理，`usage` 可能被代理層重算或估算，不能單獨當真。`/tokenize` 端點若有，也優先於用量統計。
 
 ### 7.6 階段 3：行為題庫與自報身分
 
@@ -380,7 +390,7 @@ Invoke-RestMethod -Uri "$env:LLM_BASE_URL/v1/models" -Headers $headers -TimeoutS
 - 給 LLMmap 與後續分布比較做補充。
 - 若模型自稱某特定系列，記下來，之後用其他方法驗。
 
-### 7.7 階段 4：LLMmap 主動指紋
+### 7.7 階段 4：LLMmap 主動指紋（可選，不作為必要條件）
 
 流程：
 
@@ -388,48 +398,86 @@ Invoke-RestMethod -Uri "$env:LLM_BASE_URL/v1/models" -Headers $headers -TimeoutS
 2. 載入 `llmmap`，取得它的 queries（依 repo 版本）。
 3. 對每個模型別名送出這些 query，收集回答字串。
 4. 把回答陣列傳入 `llmmap(answers)`，取得 top-k 模型與距離。
-5. 把距離與作品集裡的 calibration 比較：距離大得離譜時，不要硬選 top-1，直接標記「名單外」。
-6. 若名單裡有接近的候選，記 top-5；若都不是，考慮用 `make_dataset.py` 與 `add_new_template.py` 擴充。README 寫目前加新模板只支援 Hugging Face 本地模型，需要 GPU。
+5. 把距離與校準資料比較：距離大得離譜時，不要硬選 top-1，直接標記「名單外」。
+6. 若名單裡有接近的候選，記 top-5。這只是候選線索之一。
 
-LLMmap 的查詢集與實作方式以 repo 當時版本為準；報告只把它當作 open-set 候選產生器，不當唯一判決。
+現實限制：repo 的 52 個模板停在 2023 到 2024 世代（最後 commit 是 2025-07-24 的 LLMmap0.2），B200 上 2025 到 2026 的主力開源模型很可能全部名單外。若要在名單外仍產生候選：
 
-### 7.8 階段 5：Logprobs 分布與參考權重
+- **有 GPU**：用 `make_dataset.py`、`add_new_template.py` 在本地跑候選 HF 權重，重建模板。
+- **沒有 GPU**：`make_dataset.py` 已有 OpenAI、Anthropic 後端；改寫 `add_new_template.py` 讓它也打外部可信的 OpenAI 相容推論 API 建立模板，不必自備 B200。外部參考要記錄模型版本與量化設定。
+- **兩者都做不到**：跳過 LLMmap，接受只剩 tokenizer、行為與其他參考訊號可用，並在最終信心等級反映這個缺口；不要因 LLMmap 名單外就判成未知。
 
-若 API 支援 logprobs：
+LLMmap 的查詢集與實作方式以 repo 當時版本為準；報告只把它當 open-set 候選產生器之一，不當唯一判決。
 
-1. 取固定 20 到 50 個 prompt，`max_tokens=1`、低溫或溫度 0、若支援就固定 seed，抓 top-k logprobs。
-2. 同一 prompt 多次重複，量測非決定性，建立 baseline 噪聲。
-3. 對候選模型比對：top-1 token 一致率、重疊 token 的 rank correlation、JS divergence。相同 tokenizer 時可以直接比 token id；不同 tokenizer 則比文字 token。
-4. 若能取得候選官方權重（在 GPU 上跑）或官方 API 參考，建立對照分布，再用 MET 的 MMD string kernel 做兩樣本檢定；每個 prompt 約 10 個樣本。
+### 7.8 階段 5a：Logprobs 分布與行為分布
 
-若沒有 logprobs：
+先講前提：2026 年底的 B200 機房常見 reasoning 模型與 FP8、NVFP4 量化；`max_tokens=1` 只抓第一個 token 的 logprobs 會失效或誤判，實作時必須先處理以下地雷。
+
+**Reasoning / thinking 模型**
+
+- 對 chat completions 下 `max_tokens=1` 時，推理模型的第一個 token 幾乎固定是 `<think>`、換行或模板標記，機率接近 100%，沒有鑑別力。
+- vLLM、SGLang 開啟 `--reasoning-parser` 時，`content` 可能直接是空的，內容改放 `reasoning_content`，第一個 token 的分布依然不帶模型身分資訊。
+- 機房的 chat template、日期或預設 system prompt 只要和對照組差幾個字，第一個 token 的 logprobs 就會整組對不上。
+
+**有 logprobs 時的做法**
+
+1. 優先找 `/v1/completions` 的 raw text 介面，繞過 chat template；或在 chat 中使用 assistant prefill，先提供一段半截開頭，再讓模型續寫，抓續寫多步的 top-k logprobs，不要只看第一個 token。
+2. 取固定 20 到 50 個 prompt，`temperature=0`、若支援就固定 seed，抓多步 top-k logprobs；同一 prompt 重複數次，量測非決定性。
+3. 對候選模型比對：top-1 token 一致率、重疊 token 的 rank correlation、JS divergence。相同 tokenizer 時可直接比 token id；不同 tokenizer 則比文字 token 與切分邊界。
+4. 回傳的 token 字串與切分邊界本身可直接確認 tokenizer，比 `usage.prompt_tokens` 更可靠；若 API 經過中轉代理，`usage` 可能是代理層重算的。
+5. 若能取得候選的官方權重，或同版本、同精度的可信參考，才建立對照分布。理由見 7.9 的量化陷阱。
+
+**沒有 logprobs 時**
 
 - 用多次取樣（例如每個題目 10 次）比較答案分布、對錯向量、錯誤題目重疊。
-- 仍可用 MET 的概念，只是資料來自文字輸出。
 - 以模型卡與 benchmark 分數輔助，但別當最終證據。
 
-供應商 API 的參考樣本要標明是次級證據，因為同一模型在不同供應商可能被量化或改掉 system prompt；MET 論文已經量到 31 個 endpoint 有 11 個分布不同。
+**只用 `max_tokens=1` 的補充**
 
-### 7.9 階段 6：候選同名驗證
+- 7.5 的 `usage.prompt_tokens` 差值法不需要模型回覆內容，仍可用於初篩。
+- 若 reasoning 模型在 chat completion 下回空 `content`，改用 `/tokenize`、`/completions` 或 assistant prefill 取得 token 切分；不要在 `content` 為空時把輸出長度當模型特徵。
+
+### 7.9 階段 5b：MET 純文字分布檢定（不要跟 logprobs 綁在一起）
+
+MET（Gao 等，ICLR 2025）本質上是兩樣本分布檢定：
+
+- 輸入是文字輸出，用 Hamming string kernel 算 Maximum Mean Discrepancy；不需要 logprobs。
+- 對每個 prompt 取約 10 個樣本；論文報告對量化、浮水印、微調等扭曲的中位數檢定力 77.4%。
+- 需要一份 reference distribution，通常由官方權重或可信參考模型產生。
+- 它回答「這個 API 是否等於某候選模型」，不回答「這是哪個模型」；不能單獨拿它做開放世界辨識。
+
+**量化陷阱（B200 特別容易踩）**
+
+- MET 本來就把量化、微調當成可能造成分布偏移的扭曲，所以它對量化很敏感。
+- B200 部署大模型常見原生 FP8 或 NVFP4；若 reference 是 BF16 官方權重、待測端是同一模型的 FP8 或 NVFP4，MET 很可能拒絕，這是「同模型不同精度」，不代表模型替換。
+- 不知道機房量化設定時，MET 拒絕只能記成「不可判定：可能是不同模型，也可能是同模型不同精度」，不能直接排除該候選。
+- 緩解方式：先從服務文件、管理員、`system_fingerprint` 或啟動參數確認精度；用相同量化的參考模型建立分布；或在報告中分開呈現「MET 因版本或精度不符而拒絕」與「MET 顯示不同模型」。
+- 沒有本地大卡、只能用外部 API 產生參考時，要記錄供應商、版本與量化設定；這種參考比官方權重弱，不要只憑 MET 拒絕下結論。
+
+### 7.10 階段 6：候選同名驗證
 
 前面得到候選後，做最後一輪：
 
 - 到 Hugging Face 確認候選 repo 存在，下載 tokenizer 與 config；看 context length、vocabulary size、architecture。
-- 如果 API metadata 已給出具體 repo 名稱，將其視為待驗證的 hypothesis，用 tokenizer、LLMmap、logprobs 與 MET 逐項確認，不直接相信名稱。
+- 如果 API metadata 已給出具體 repo 名稱，將其視為待驗證的 hypothesis，用 tokenizer、logprobs、MET 與行為逐項確認，不直接相信名稱。
 - 若候選的權重可取得，跑同一套題庫與對照組，看分布與錯誤空間是否吻合。
 - 若候選不在公開清單或差異顯著，記為「可能是自訂 fine-tune」，回報 base family，不下結論說出具體 checkpoint。
 
-### 7.10 可信度分級
+### 7.11 可信度分級
+
+LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap top-1`。
 
 | 等級 | 達成條件 | 結論寫法 |
 |---|---|---|
 | A 確證 | 管理者提供 model repo 與權重 hash，或 TEE 認證、權重檔案 SHA256 吻合 | 確定是 X 版本 |
-| B 高信心 | tokenizer 完全吻合 + LLMmap top-1 且距離正常 + logprobs 或 reference 分布一致 | 高度可能是 X；註明驗證方法 |
-| C 中等信心 | tokenizer 吻合 + 一種額外方法一致，或兩個方法一致但沒有參考權重 | 可能是 X 系列 |
+| B 高信心 | tokenizer 完全吻合，且另有至少兩項獨立證據；其中至少一項是較強的分布證據，例如 logprobs 分布或同精度參考分布明顯接近、LLMmap top-1 距離經校準後正常 | 高度可能是 X；註明用了哪兩項 |
+| C 中等信心 | tokenizer 吻合 + 一項額外證據，或兩項證據一致但 tokenizer 沒有完全吻合 | 可能是 X 系列 |
 | D 低信心 | 只有模型自報身分或單一題庫表現 | 只列線索，不宣稱身分 |
-| 未知 | 所有候選距離都遠、無候選吻合 | 不在已知名單，可能是自訂模型或未收錄模型 |
+| 未知 | 候選都不吻合，或所有參考方法距離都遠 | 不在已知參考，可能是自訂模型或未收錄模型 |
 
-### 7.11 特殊情況
+補充：行為題庫、API metadata 名稱、同精度 MET 未拒絕都只能當輔助證據；MET 不拒絕不代表證明相同，B 級至少要有一項分布層級的正面證據。
+
+### 7.12 特殊情況
 
 - **模型是自訂 fine-tune**：tokenizer 與部分行為可確認 base family，但公開參考裡沒有該 checkpoint；只能回報基底與「客製模型」。若學校能提供訓練設定或權重，直接走 A 級。
 - **路由或負載平衡**：同一別名多次請求可能落到不同後端；用重複提問與輸出分群檢查。必要時把每個別名當混合分布，而不是單一模型。
@@ -437,8 +485,11 @@ LLMmap 的查詢集與實作方式以 repo 當時版本為準；報告只把它�
 - **API 限制**：若 429、401、403、404，停止並回報，不對未知路徑做掃描。
 - **system prompt 包裝**：用空 system prompt 與學校預設設定各測一次，記錄差異；不要把包裝後行為當模型本性。
 - **沒有 usage 或 logprobs**：退回 tokenizer 取得方式（`/tokenize` 若存在）與文字輸出分布；信心等級下修。
+- **沒有本地大卡**：不要預設能下載並跑所有候選權重；優先 tokenizer、API metadata 與外部可信推論 API，MET 的結果標成次級證據。
+- **FP8 或 NVFP4 量化**：同模型不同精度可能讓 MET 拒絕；先分清「量化差異」與「模型替換」，否則會誤殺正品。
+- **reasoning 模型**：第一個 token 常是模板或 thinking 標記；用 `/v1/completions`、assistant prefill 或多步 logprobs，避免只看 `max_tokens=1`。
 
-### 7.12 交付物
+### 7.13 交付物
 
 預期產出（去識別後才可上傳公開 repo）：
 
@@ -452,7 +503,7 @@ LLMmap 的查詢集與實作方式以 repo 當時版本為準；報告只把它�
 ## 8. 研究限制與查證註記
 
 - 本次主要依據公開論文摘要、arXiv 頁面、GitHub README、CCS 2026 論文全文 PDF 與 SSG wiki。未正式重現任何一個模型指紋方案。
-- 「LLMmap 52 個 LLM」「預訓練模型在 repo 內」來自 GitHub README；「42 個版本、8 次互動、95%」來自論文摘要。兩者是不同版本，不要混用。
+- 「LLMmap 52 個 LLM」「預訓練模型在 repo 內」來自 GitHub README（repo 最後更新 2025-07-24，名單以 2023 到 2024 世代為主）；「42 個版本、8 次互動、95%」來自論文摘要。兩者是不同版本，不要混用。
 - ErrorTrace 的 0.8518 是在 27 個 base model、可疑模型不在訓練集的情境下量得；不代表任意開放世界都有此準確率。
 - arXiv:2507.03014 已撤回，本文只把它的「內在參數指紋」當作研究線索，不採用它對特定廠商模型的指控。
 - 「tokenizer 指紋」是這次依開源模型特性提出的工程方法，不是某篇論文的特定成果；它的有效性已用其他研究中的 token 使用量與模型差異理解支撐，但正式研究仍應自行量測。

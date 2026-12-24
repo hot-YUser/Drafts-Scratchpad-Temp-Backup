@@ -15,6 +15,7 @@
 - 數字層面：LLMmap 論文宣稱 8 次互動可辨識 42 個 LLM 版本、準確率超過 95%。CCS 2026 的 shadow API 稽核在可控測試中量到 LLMmap 96% accuracy、3% 偽陽性、5% 偽陰性，但在 24 個實測 endpoint 中有 45.83% 沒通過指紋驗證。MET 在 31 個 Llama endpoint 中發現 11 個的分布與 Meta 官方權重不同。
 - 限制同樣明確：2025 年《Are Robust LLM Fingerprints Adversarially Robust?》對 10 個近期方案做調適性攻擊，全部繞過且保留模型可用性。另一篇 2025 年稽核論文直接說，純軟體的方法在生產環境不可靠，真正可靠的硬證明要靠 TEE。任何指紋證據都是機率性的，法律上是證據，不是證明。
 - 學校情境：B200 推論機房通常跑 vLLM、SGLang、TGI 之類的 OpenAI 相容服務。第一步先用 `/v1/models`、`/metrics`、`/openapi.json` 看有沒有白送的模型名稱。沒有的話，依序做 tokenizer 指紋、行為題庫、LLMmap、logprobs 或 MET 分布與官方權重對照。兩個實戰限制要先記住：LLMmap 的 52 個模板停在 2024 世代，2025 後的主力模型多半不在名單，不能當必要條件；測試端沒有同級多卡 GPU 時，不能假設能下載權重自己跑 reference。若是學校自己 fine-tune 過的模型，公開參考裡不存在那個 checkpoint，只能驗到 base 家族。
+- 2026 下半年最新開源模型：HF 上仍有公開 tokenizer/config（例如 Qwen4-35B-A3B、Qwen3.8-27B、DeepSeek-V4.1-Flash、GLM-5.4、Kimi K3、Hy3），tokenizer 指紋仍可對；預設 LLMmap 不能用，改用 7.14 的 HF tokenizer 指紋、IKP 大小帶與官方或信任推論 API 參考流程。
 
 ---
 
@@ -160,7 +161,7 @@ Pasquini 等（arXiv:2407.15847，USENIX Security 2025）提出 LLMmap：
 - 設計上要能跨應用層：未知 system prompt、不同的取樣參數、甚至 RAG 或 Chain-of-Thought 框架都能處理。
 - GitHub repo（MIT）：<https://github.com/pasquini-dario/LLMmap>
 - repo 內含可直接用的 pretrained open-set 模型，以及 52 個 LLM 的行為模板；套件 0.2 已改用 PyTorch，與論文原始實驗不是一對一移植。
-- repo 最後一次 push 是 2025-07-24 的 `LLMmap0.2`。這 52 個模板的主力是 2023 到 2024 世代，例如 Qwen2/Qwen2.5、Llama 3.2、Gemma 2、Phi 3.5；沒有 DeepSeek-V3/R1、Qwen3、Llama 4、Gemma 3、Phi 4 等 2025 之後的主力開源模型。
+- repo 最後一次 push 是 2025-07-24 的 `LLMmap0.2`。這 52 個模板的主力是 2023 到 2024 世代，例如 Qwen2/Qwen2.5、Llama 3.2、Gemma 2、Phi 3.5；沒有 DeepSeek-V3/R1、Qwen3、Llama 4、Gemma 3、Phi 4 等 2025 之後的主力開源模型，也沒有 2026 下半年的 Qwen4-35B-A3B、Qwen3.8-27B、DeepSeek-V4.1-Flash、GLM-5.4、Kimi K3、Hy3 等。
 - 新模型可透過 `make_dataset.py`、`add_new_template.py` 擴充；README 註明目前加新模板只支援 Hugging Face 本地模型，需要自己跑候選權重。
 - `make_dataset.py` 本身已支援 OpenAI、Anthropic 等後端；若沒有本地大卡，可改寫 `add_new_template.py` 讓它也打外部可信的 OpenAI 相容推論 API 來建立新模板，不必自己載權重。使用時要註明該 API 的模型版本與量化設定。
 
@@ -200,6 +201,15 @@ Zhang 等（CCS 2026，*Real Money, Fake Models: Deceptive Model Claims in Shado
 - 研究明確寫出：黑箱指紋是機率性的，匹配支持、但不證明後端身分。
 - 也量到效能偏差最高 47.21%、安全行為不穩定、延遲與 token 數標準差大幅變動等訊號。
 - 專案程式碼：<https://github.com/TrustAIRLab/ShadowAPI>
+
+#### 4.3.7 2026 年新進展：PlugAE 與 Incompressible Knowledge Probes
+
+2026 年有兩項與模型辨識相關的新研究，用途不同，不能混為一談：
+
+- **PlugAE（Yang 等，EMNLP 2026）**：論文題為 *The Challenge of Identifying the Origin of Black-Box Large Language Models*。做法是把最佳化的 adversarial token embeddings 插進候選模型的 token embedding 層，指定幾個 copyright tokens，再拿來查詢可疑模型；主要 transformer 層不改。論文在 3 個候選模型、30 個開源模型與 2 個真實 API 上測試，對進一步 fine-tune 的 Llama 目標回應率（TRR）0.98（對照的 Instructional Fingerprint 為 0.00），Llama 的 AUC 1.00。**但它是主動方法，需要模型所有者對 candidate model 有 white-box 權重與 embedding 存取權，而且必須在釋出前改動**；對已經發布的第三方開源權重模型無法事後使用，不能當一般黑箱辨識工具。它更接近模型浮水印那一側。
+- **Incompressible Knowledge Probes（IKP，Li，arXiv:2604.24827，2026-04）**：提出 1,400 題 factual knowledge 的黑箱探針，用答對率校準參數量。作者在 93 個開源權重模型（135M 到 1,600B，19 家廠商）上校準，R² 0.910；leave-one-out 交叉驗證的中位數倍率誤差 1.48 倍，72% 落在 2 倍內、86% 落在 3 倍內；90% 預測區間約上下 3 倍，因此只能粗估參數量級。論文也發現 MoE 的總參數量對知識的預測力（R² 0.67）高於 active parameters（R² 0.41）。它適合當 2026 H2 巨大 MoE 模型的「大小帶」初篩，不能用來指認單一模型。
+
+對本報告的意義：2026 年的新方法仍沒有取代「黑箱事後辨識最新開源模型」的通用工具。若學校的模型是 2026 H2 最新開源權重，務實路線是 HF tokenizer 指紋、API metadata、行為題與 IKP 大小帶，再用官方或可信推論 API 的參考輸出確認。
 
 ### 4.4 白箱與內在指紋
 
@@ -475,7 +485,7 @@ LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap
 | D 低信心 | 只有模型自報身分或單一題庫表現 | 只列線索，不宣稱身分 |
 | 未知 | 候選都不吻合，或所有參考方法距離都遠 | 不在已知參考，可能是自訂模型或未收錄模型 |
 
-補充：行為題庫、API metadata 名稱、同精度 MET 未拒絕都只能當輔助證據；MET 不拒絕不代表證明相同，B 級至少要有一項分布層級的正面證據。
+補充：行為題庫、API metadata 名稱、同精度 MET 未拒絕都只能當輔助證據；MET 不拒絕不代表證明相同，B 級至少要有一項分布層級的正面證據。IKP 的參數量級只能輔助排除，不能當身分的正面證據。
 
 ### 7.12 特殊情況
 
@@ -498,6 +508,43 @@ LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap
 - 一份 Markdown 結論：逐模型列出候選、證據、信心、限制。
 - 保留原始回應在本機暫存；若上傳要看一下有沒有學校內部資訊。
 
+### 7.14 2026 年下半年最新開源模型的專用核對流程
+
+若你確定學校的模型全部是 2026 下半年最新開源模型，預設 LLMmap 的 52 個模板可以直接跳過（最後 commit 2025-07-24）。改成下面的流程。
+
+**已確認的參考資料（2026-12-24 查 Hugging Face API）**
+
+2026 下半年主要的開源權重模型，在 HF Hub 都有公開 repo 與 tokenizer/config 檔。以下是一些例子：
+
+| 模型 | HF repo | HF 建立時間 | tokenizer 狀態 | 備註 |
+|---|---|---|---|---|
+| Qwen4-35B-A3B | `Qwen/Qwen4-35B-A3B` | 2026-12-03 | 有 `tokenization_qwen4.py`、`tokenizer-compat/tokenizer.json`、`tiktoken.model`；`Qwen4Tokenizer` 需 `auto_map` 載入 | Apache-2.0，multimodal |
+| Qwen3.8-27B | `Qwen/Qwen3.8-27B` | 2026-08-05 | `tokenizer.json`、`vocab.json`、`merges.txt`；`Qwen2Tokenizer` | Apache-2.0 |
+| DeepSeek-V4.1-Flash | `deepseek-ai/DeepSeek-V4.1-Flash` | 2026-09-10 | `tokenizer.json`；`PreTrainedTokenizerFast` | MIT |
+| GLM-5.4 | `zai-org/GLM-5.4` | 2026-12-01 | `tokenizer.json`；自訂授權 | 2026-12-23 更新權重 |
+| Kimi K3 | `moonshotai/Kimi-K3` | 2026-06-13 | 有 `tokenization_kimi.py`、`tiktoken.model`；`TikTokenTokenizer` 需 `auto_map` 載入 | 權重 2026-07 釋出；自訂授權，multimodal |
+| Hy3 | `tencent/Hy3` | 2026-07-02 | `tokenizer.json`、`PreTrainedTokenizerFast`；vocab 120,832、context 262,144 | Apache-2.0 |
+
+上述只是 2026-12-24 的樣本，不是完整清單。要建立候選池，用 Hugging Face API 查 `createdAt`、官方 release notes 與學校資料補齊；2026 下半年的模型 release 很密集。
+
+**2026 H2 專用流程**
+
+1. **先建 2026 H2 候選池**：以 2026-07 到 2026-12 的官方開源權重模型為主，包含同家族的不同尺寸。例如上面的 Qwen4-35B-A3B、Qwen3.8-27B、DeepSeek-V4.1-Flash、GLM-5.4、Kimi K3、Hy3 等；其他模型依 HF 實際 repo 補上。
+2. **下載 tokenizer 參考**：用 HF API（`https://huggingface.co/api/models/<repo>`）取得 `siblings`、`createdAt` 與 `config`，再下載 `tokenizer.json`、`vocab.json`、`merges.txt`、`tiktoken.model`、`tokenizer_config.json`、chat template。遇到 `auto_map` 的模型（Qwen4 的 `Qwen4Tokenizer`、Kimi K3 的 `TikTokenTokenizer`），要在隔離環境用 `AutoTokenizer(..., trust_remote_code=True)`；Qwen4 另有 `tokenizer-compat/tokenizer.json` 可先試。remote code 是執行 repo 內的 Python，不要在本機直接跑來路不明的模型 repo。
+3. **建 tokenizer 指紋庫**：對每個候選用 7.5 的同一批語料算 token 數向量，也記 special token（BOS/EOS 等）。對學校 API 用 `usage.prompt_tokens` 取向量；若有 logprobs，直接用回應中的 token 字串與切分邊界交叉確認。這一步不需要 GPU，2026 H2 模型也適用。
+4. **用 API metadata 與能力分層**：2026 H2 模型常帶 hybrid thinking、multimodal、1M context、reasoning parser 等差異。看 response schema 是否有 `reasoning_content`、圖像輸入、tools、思考模式等；這些欄位可輔助分層，但 API wrapper 可能蓋掉，仍要與 tokenizer 證據並列。
+5. **用 IKP 粗估參數量級**：2026 下半年很多模型是巨大 MoE（例如數百 B 到 2.8T total parameters）。IKP（arXiv:2604.24827）用黑箱 factual probes 粗估參數量級：R² 0.910，leave-one-out 中位數倍率誤差 1.48 倍，72% 在 2 倍內。它只給範圍，約上下 3 倍，不能指認同大小的不同模型，但可以砍掉差一個數量級的候選。使用前先確認論文的 probe 資料或程式碼是否公開，或自行建立同類題庫並校準。
+6. **對入圍者取得參考輸出**：用官方或信任的推論 API 產生候選模型的參考輸出，或在學校允許時用 GPU 跑官方權重。要記錄版本與量化設定；用 MET 或 logprobs 分布比對。注意品牌的雲端 Max/Plus 模型常是不同 SKU，例如 Qwen4-Max 不是 Qwen4-35B-A3B 的參考；不要把同名家族的不同版本混用。
+7. **需要行為指紋才擴充 LLMmap**：照 7.7，使用 `make_dataset.py` 的 OpenAI 相容後端，或改寫 `add_new_template.py` 去打外部可信 API，建立 2026 模型的模板；不要預設本機能載 754B 到 2.8T 的權重。
+8. **若有名稱，先驗證再採信**：`/v1/models` 若顯示 Qwen4-35B-A3B 等名稱，仍用 tokenizer 與分布確認；alias 可能沿用舊名。
+
+**2026 H2 的特別注意事項**
+
+- Qwen4、Kimi K3 這類 custom tokenizer 可能把 tokenizer.json 放在子目錄或需要 remote code；先看 HF API 的 `siblings` 清單。
+- 2026 下半年的模型常同時是多模態與 hybrid reasoning。若 `content` 為空，改用 `/v1/completions`、assistant prefill 或查看 `reasoning_content`（7.8）。
+- 官方常有 FP8/FP4 權重；不要把 BF16 reference 直接套在 FP8/FP4 endpoint 上做 MET（7.9）。
+- LLMmap 與 ErrorTrace 的訓練資料都沒有 2026 H2 模型，只能當候選產生器；不要把名單外當成不能辨識。
+
 ---
 
 ## 8. 研究限制與查證註記
@@ -507,6 +554,8 @@ LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap
 - ErrorTrace 的 0.8518 是在 27 個 base model、可疑模型不在訓練集的情境下量得；不代表任意開放世界都有此準確率。
 - arXiv:2507.03014 已撤回，本文只把它的「內在參數指紋」當作研究線索，不採用它對特定廠商模型的指控。
 - 「tokenizer 指紋」是這次依開源模型特性提出的工程方法，不是某篇論文的特定成果；它的有效性已用其他研究中的 token 使用量與模型差異理解支撐，但正式研究仍應自行量測。
+- 2026 H2 開源模型的 HF repo（建立時間、tokenizer 檔名、config 欄位）於 2026-12-24 直接查 Hugging Face API；repo 可能改名、更新或新增，候選清單需重查。
+- PlugAE 與 IKP 的數字來自 EMNLP 2026 論文與 arXiv:2604.24827 的摘要；PlugAE 屬主動方法，不適用於已發布第三方開源模型的事後辨識。
 - 報告中所有第三方工具與論文，使用前仍請確認授權與最新版本。
 
 ---
@@ -529,6 +578,8 @@ LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap
 - Cai, Shi, Zhao, Song. *Are You Getting What You Pay For? Auditing Model Substitution in LLM APIs.* arXiv:2504.04715. <https://arxiv.org/abs/2504.04715>
 - Zhang, Jiang, Chen, Backes, Shen, Zhang. *Real Money, Fake Models: Deceptive Model Claims in Shadow APIs.* CCS 2026. <https://yangzhangalmo.github.io/papers/CCS26-ShadowAPI.pdf>（GitHub：<https://github.com/TrustAIRLab/ShadowAPI>）
 - Cao, Jia, Gong. *IPGuard: Protecting Intellectual Property of Deep Neural Networks via Fingerprinting the Classification Boundary.* AsiaCCS 2021.（引用整理見 SSG wiki 與 ADV-TRA 論文的 related work）
+- Yang, Wu, Shen, Dai, Backes, Zhang. *The Challenge of Identifying the Origin of Black-Box Large Language Models.* EMNLP 2026. <https://yangzhangalmo.github.io/papers/EMNLP26-PlugAE.pdf>（程式碼：<https://github.com/TrustAIRLab/PlugAE>）
+- Li. *Incompressible Knowledge Probes: Estimating Black-Box LLM Parameter Counts via Factual Capacity.* arXiv:2604.24827. <https://arxiv.org/abs/2604.24827>
 
 ### 工具、整理與其他資料
 
@@ -537,3 +588,6 @@ LLMmap 只是候選產生器，名單外不自動降級；B 級不綁定 `LLMmap
 - Zheng Li research page（ErrorTrace 摘要整理）. <https://zhenglisec.github.io/research>
 - LLMmap GitHub README（pretrained model、52 個 LLM 模板、add_new_template.py 限制）. <https://github.com/pasquini-dario/LLMmap>
 - Model Equality Testing 與 shadow API 研究的數字與方法，見上方論文。
+- 2026 下半年 HF 模型卡（2026-12-24 查詢）：Qwen4-35B-A3B <https://huggingface.co/Qwen/Qwen4-35B-A3B>、Qwen3.8-27B <https://huggingface.co/Qwen/Qwen3.8-27B>、DeepSeek-V4.1-Flash <https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash>、GLM-5.4 <https://huggingface.co/zai-org/GLM-5.4>、Kimi K3 <https://huggingface.co/moonshotai/Kimi-K3>、Hy3 <https://huggingface.co/tencent/Hy3>
+- dentro.de. *AI News - December 2026*（2026 下半年模型時間線，二手整理）. <https://dentro.de/ai/news/>
+- Mighil. *Top Chinese Open-Weight AI Models to Watch in 2026.* <https://mighil.com/chinese-open-weight-ai-models>

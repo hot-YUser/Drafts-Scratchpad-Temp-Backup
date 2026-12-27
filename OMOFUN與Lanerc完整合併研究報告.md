@@ -1,7 +1,7 @@
 # OMOFUN 與 Lanerc 完整合併研究報告：omoo.app 與 v.lanerc.app 的關係、技術架構與選型分析
 
-> 調查期間：2026-12-22 ～ 2026-12-26。裝置：Pixel 8a（Android 17，KernelSU root）。樣本 APK：`omofun_v1.1.79.apk`、`YWQtYXBwOmFkX2RzcF9hcHA6NTYxOTIzMzQzOTpNRVJDSEFOVDpbQkAyZjc1Mjg0ZDoyMjUzNTM1MjMyOTQzOQ==.apk`（Lanerc v1.0.8）。
-> 方法原則：伺服器端全量枚舉（非 UI 探測、非抽樣、非推估）。Lanerc 的確數因未能提取解密金鑰而僅能呈現伺服器原始回應值，限制在 §9 有完整交代。
+> 調查期間：2026-12-22 ～ 2026-12-28。裝置：Pixel 8a（Android 17，KernelSU root）。樣本 APK：`omofun_v1.1.79.apk`、`YWQtYXBwOmFkX2RzcF9hcHA6NTYxOTIzMzQzOTpNRVJDSEFOVDpbQkAyZjc1Mjg0ZDoyMjUzNTM1MjMyOTQzOQ==.apk`（Lanerc v1.0.8）。
+> 方法原則：伺服器端全量枚舉（非 UI 探測、非抽樣、非推估）。Lanerc 金鑰已於 2026-12-27～28 破解（§6.4、§7），其全量統計見 §6.5（2026-12-28 快照）。
 > 合併說明：本文由三份原始報告合併而成，去重但保留互補細節——《OMOFUN分裂雙邊調查報告：omoo.app與v.lanerc.app關係》（雙邊 Telegram 調查全文，見 §1）、《OMOFUN與Lanerc完整研究報告：omoo.app與v.lanerc.app選型分析》（技術與統計主體，見 §2–§9）、《OMOFUN與Lanerc穩定使用完整研究報告》（穩定使用視角與補充細節，散見各章）。兩處原始數值不一致已複核處理：年份分佈以原始全量資料複核（§4.1）；週更新分組採總和相符版本並註記（§4.3）。
 
 ---
@@ -13,8 +13,8 @@
 **選型：若以彈幕互動率為第一優先，選 Lanerc（v.lanerc.app）；若以老番庫存完整度為第一優先，選 OMOFUN（www.omoo.app）。**
 
 - OMOFUN 已取得完整伺服器統計：目錄 6,705 部、評論與 EP1/最新集彈幕逐部確數（數據本身顯示其互動中位數極低：EP1 彈幕中位數 1、42.2% 作品 EP1 零彈幕、最新集彈幕中位數 0、每部評論中位數僅 3）。也就是說 OMOFUN 的問題不是個別冷門作，而是長尾整體沒有社群在發彈幕。
-- Lanerc 的逐部彈幕/評論確數因 AES 回應加密且金鑰未提取而無法給出；可確立的是其 barrage 回應規模（EP1 解碼後最大 2,200,048 bytes），量級與 OMOFUN 不在同一數量級。
-- 彈幕來源：OMOFUN 經鑑定為**原生自有**（時間/ID 證據見 §5.2）；Lanerc 無法確證，早期目錄的回應規模指向可能攜帶外部種子彈幕，未能定論（§5.3）。
+- Lanerc 已取得完整伺服器統計（2026-12-28）：目錄 3,667 部（日漫 class_20 3,070 部、class_22 553 部、特攝 14、美漫 30），EP1 彈幕中位數 103、僅 6.8% 作品 EP1 零彈幕、每部評論中位數 16——互動量級與 OMOFUN 不在同一數量級（原「規模推估」已由全量確數取代，見 §6.5）。
+- 彈幕來源：OMOFUN 經鑑定為**原生自有**（時間/ID 證據見 §5.2）；Lanerc 彈幕分 old/new 雙層（EP1 old 合計 1,327,901 條、new 合計 593,440 條），雙層結構已確證，但因彈幕物件無時間欄位，種子來源平台無法確證（§5.3）。
 
 ---
 
@@ -317,9 +317,9 @@ ContentService / DanmakuService / CommentService / VodCoinService 等（完整�
 
 結論：OMOFUN 彈幕存於自家伺服器、由自家使用者發送，**無同步/匯入他平台彈幕的證據**。
 
-### 5.3 Lanerc：無法確證，證據指向早期目錄可能有外部種子
+### 5.3 Lanerc：解密後可計數；old/new 雙層結構，種子來源未確證
 
-Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法做上述時間/ID 檢驗。僅能呈現伺服器原始回應解碼後長度（PC 直打、免 sign）：
+金鑰與自訂 Base64 字母表破解後（§6.4），barrage 明文為 `{"old_barrages":[...],"new_barrages":[...]}`，每條含 id/bcolor/position/second/content 五欄位、**無建立時間欄位**，故 §5.1 的時間/ID 單調性檢驗不適用，無法以此法確證種子來源。以下先列解密前量測的原始回應規模（歷史證據，PC 直打、免 sign）：
 
 | vid | EP1 barrage 解碼長度 (bytes) | vid | EP1 barrage 解碼長度 (bytes) |
 |---|---|---|---|
@@ -340,7 +340,7 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 | 15 | 825,440 | 30 | 79,104 |
 | 100 / 500 / 1000 | 139,632 / 100,672 / 28,224 | 6000 / 6875 / 8000+ | 48（空）/ 49,696 / 48（空） |
 
-早期 vid（尤其 vid=1、15、10）的 EP1 回應達數百 KB 至 2.2MB，多數早期 vid 落在 20–140KB；無彈幕者為 48 bytes（空回應），vid≥8000 為空回應（目錄 ID 上限在 6875…8000 之間，單就 barrage 空回應不能斷定不存在）。與 OMOFUN 同量級熱門作（EP1 千餘條）不可同日而語；以 2025 年 4 月上線的平台自然累積速率衡量，明顯不合理，較可能是上線前已攜帶外部彈幕種子——量級與「純原生自然累積」不相稱，但**匯入來源與比例待解密後以時間/ID 檢驗定論**，無法確證來源平台。
+解密後全量計數（§6.5）：EP1 彈幕 old 合計 1,327,901 條、new 合計 593,440 條，old 佔 69%。早期 vid 的 old_barrages 規模龐大（如 vid=1 EP1 old 19,001 條、id 自 180 起），new_barrages 則為上線後累積（vid=1 new 3,384 條；新作 vid=7030 EP1 old 為 0、new 自 id 3,674,447 起）。此分佈與「上線前帶入存量種子 + 上線後原生增長」的雙層結構相符，但因無時間戳，**種子來源平台無法確證**，亦無證據顯示同步管道在上線後持續運行（new 層持續增長）。vid≥7031 回空清單屬不存在的 vod（目錄 ID 上限 7,030 已由全量枚舉確立），非「有目錄無彈幕」。
 
 ---
 
@@ -354,7 +354,7 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
   - `notice.lanerc.app` TXT：`RouDfJ2NIvxn68tBnqUYchNhY3h/TYdMBzEliSniMQcjJfCO1KvwyH9HUt0D7fW9DC2s7f9gwRToYMqfQmCmrn/0QpyyYW7tfBNuUXSdMUY=`（解碼 80 bytes）
   - `dohx.lanerc.moe` TXT：`zXloKSo5hCDML4XgHgxnivNB299EM1n37qINaDNlUZY=`（解碼 32 bytes）
 
-  三者皆為密文型字串，以已測金鑰候選（§7）無法解開，推測為加密的域名/公告下發清單，與 API 金鑰同源。
+  三者皆為密文型字串；2026-12-28 以破解金鑰（§6.4）嘗試標準與自訂字母表解碼後 AES-ECB 解密，皆不通——推測使用另一把金鑰或簽名/雜湊用途，尚未解開。此備援通道不影響主機直連（`api777.jngaoke.cn` 可直接存取）。
 - APK 內建的舊配置來源（騰訊 COS `apis.json`、`uminainfo.cc`）現均失效（前者回 0.0.0.1 黑洞、後者無 DNS），App 會 failover。
 
 ### 6.2 端點與參數（由 SSL_read/write hook 捕獲明文請求）
@@ -378,17 +378,36 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 
 格式：`sign={unix秒}-{6位小寫隨機}-{32位 hex MD5}`。實測**伺服器不驗 sign**：PC 無 sign 與複製 App 捕獲的 sign 回覆完全相同。MD5 的 secret 與組裝方式未被反查出（已測字串候選 × 多種模板）；因伺服器不驗，不構成存取障礙。
 
-### 6.4 加密
+### 6.4 加密（已破解：AES-256-ECB + 自訂 Base64 字母表）
 
-- 外層 JSON：`{"code":201,"data":"<Base64>","msg":"Success"}`；Base64 為標準字母表但 `+` 換成 `-`（解碼時需還原）。解碼後長度為 16 的倍數（config 4,272 bytes），指示帶 padding 的分組加密。
-- 內層為 **AES-ECB**（定性依據：同參數重打密文逐位元相同；barrage 49,696 bytes 共 3,106 個 16-byte 區塊中僅 2,279 個相異值、182 個重複值、最高重複 24 次——ECB 對重複明文區塊的指紋，CBC/CTR/GCM 不可能產生）。
-- 金鑰長度未定（16/24/32 皆測過，見 §7）。
+- 外層 JSON：`{"code":201,"data":"<自訂Base64>","msg":"Success"}`。
+- **金鑰**：AES-256（32 bytes），金鑰本體即 ASCII 字串 `8f81c2519e3b661834219e7142000093`（32 個字元直接作為 32 bytes 金鑰，不是 hex 解碼）。來源：Dart PP 字串池中的該字串，於播放模組 `ekk` 的 Encrypter 建構點（載入 `AESMode.ecb` 前最後載入的字串）被定位（破解路徑見 §7）。
+- **內層**：AES-ECB + PKCS7 padding。定性依據：同參數重打密文逐位元相同；barrage 大量區塊重複（ECB 指紋）；解密後明文為 JSON（`barragev2` 為 `{"old_barrages":[...],"new_barrages":[...]}`）。
+- **自訂 Base64 字母表（關鍵陷阱）**：伺服器編碼使用非標準字母表，以標準字母表解碼會在特定 6-bit 值上產生稀疏位元錯誤（詳見 §7）。伺服器字母表（值→字元）：0–51 為 `A–Z`、`a–z` 同標準；52→`0`、53→`5`、54→`2`、55→`3`、56→`4`、57→`9`、58→`6`、59→`7`、60→`8`、61→`1`、62→`/`、63→`-`（數字段 52–61 的字元順序為 `0523496781`，尾端兩值為 `/`、`-`；字元 `+` 從不出現）。以此表解碼後，config/barrage 明文均可完整 JSON 解析（2026-12-27 驗證）。
+
+### 6.5 Lanerc 全量統計（2026-12-28，伺服器端枚舉，3,667 部全覆蓋）
+
+方法：filter 分頁枚舉目錄（class_20 未篩選查詢伺服器上限 1,000 筆，改以年份切片 1950–2027 逐年分頁枚舉補齊，合計 class_20 3,070 部；class_22 553、class_24 14、class_25 30 部未達上限直接分頁），逐部 `/app/v2/vod/{id}` 取年份、評論總數（`comment_total`，與 comment 端點 `total` 交叉一致，如 vid=1 均為 189）、集數與完結標記，逐部 `barragev2` 取 EP1 與最新集 old+new 計數，`/app/week` 取週更新。掃描期間 detail/barrage 各 3,667 部全數成功（0 錯誤）。
+
+| 指標 | OMOFUN（6,705 部） | Lanerc 全部（3,667 部） | Lanerc 日漫 class_20（3,070 部） |
+|---|---|---|---|
+| 2000 年前 | 907 | 132 | 58 |
+| 2000 年代 | 1,336 | 341 | 279 |
+| 2010 年代 | 2,573 | 1,466 | 1,232 |
+| 2020 年以後 | 1,888 | 1,726 | 1,501 |
+| 完結比例 | 81.0%（5,432） | 96.5%（3,540） | 96.0%（2,948） |
+| 評論總和／中位數／零比例 | 173,997／3／21.4% | 255,400／16／2.7% | 236,556／19／1.7% |
+| EP1 彈幕總和／中位數／零比例 | 331,327／1／42.2% | 1,921,341／103／6.8% | 1,387,623／115／5.4% |
+| 最新集彈幕中位數／零比例 | 0／53.1% | 44／14.0% | 46.5／13.4% |
+| 週更新（權威清單） | 63 部 | 73 部（週日 18、週六 14、週五 10、週二 11、週三 8、週四 7、週一 5） | — |
+
+補充：Lanerc EP1 彈幕 old 合計 1,327,901、new 合計 593,440（old 佔 69%）；目錄 ID 上限 7,030（class_22 首筆 id=7030），ID 空洞為已下架/未收錄編號；年份缺失 2 部。class_22（553 部，以劇場版/特別篇為主，如 vid=1《進擊的巨人 最終季 完結篇 前篇》）的 EP1 彈幕密度高於日漫主類別，故「全部」口徑的中位數（103）低於日漫口徑（115）係分類組成差異，非數據矛盾。
 
 ---
 
-## 7. Lanerc 金鑰提取：完整嘗試紀錄（皆未成功）
+## 7. Lanerc 金鑰提取：已破解（2026-12-27～28），含前序排除紀錄
 
-金鑰為 AES-ECB 的 16/24/32-byte 陣列，**尚未取得**。以下皆為已排除範圍（避免誤以為未嘗試）：
+金鑰已取得（見 §6.4）。本節前段為破解前的已排除範圍，後段為實際突破路徑。
 
 1. **字串候選**：libapp.so + APK 加密 dex 全部字串（207,773）、Blutter pool 字串（10,202）、解密後 dex dump 字串（212,442）——raw（16/24/32）、MD5/SHA256 衍生、hex 解碼、Base64 解碼、XOR 重複金鑰，均對 config/barrage 密文作 ECB 首三區塊驗證；並以 ECB/CBC(IV=0/IV=key/IV=prefix)/CTR/GCM/ChaCha 全模式測試，無一命中。
 2. **二進位窗口掃描**（自寫 C/OpenSSL AES-NI/OpenMP 多執行緒掃描器，含合成密文自測通過驗證掃描器正確性）：對 libapp.so、classes.dex、`libjgdtc.so`、`libflutter.so`、`libjgccxf*.so`、JGuard 原生映像（3.4MB）、解密後 6 個 dex（41MB）、heap2（1.33GB，dd 傾倒）、heap3（~1.87GB，Frida 逐區段傾倒版），以 16–32 byte 窗口掃描 ECB/CBC（contB 雙區塊判定，與 IV 無關）/CTR/GCM/ChaCha/SM4（含 AES-192）模式，全部假陽性或零命中。
@@ -397,7 +416,9 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 5. **Ghidra 與 SSL hook 定位**：libflutter 分析成功（43,929 函式），並以錨點法確立 `ssl_reset_error_state @0x812b68 → SSL_write @0x813d64 / SSL_read @0x813558`（RVA；共同呼叫者 ProcessAllBuffers @0x944ef4 驗證；Ghidra VA 需減 0x100000）；libapp 0 函式（Dart 快照需強制建函式，`createFunction` 對骨架位址全數回 null，線性反組譯之 PP 參照搜尋僅找到單集處理路徑上的 6+8 個候選函式）。SSL_read/write hook 已驗證並成功捕獲明文請求（§6.2 端點參數來源）。
 6. **Frida 動態與原生 setkey hook**：attach 可用（SELinux permissive 下），spawn/spawn-gating 在本機 Android 17 因 `setArgV0` 問題不可用。解密後 `libjgccxf_64.so` 映像（3.4MB）含完整 AES S-box、SM4 S-box、ChaCha 常數與 RCON 表（位址見附錄 C）；對應 setkey 進入點（AES 內部函式 RVA `0x2400e4`：key 在 x2、長度在 w1；SM4 setkey `0x20eb8c`；ChaCha init `0x185a84`）已以 Frida hook 驗證位址（與檔案位元組比對一致），但在正常網路流程中**從不觸發**——該原生庫是 JGuard 自我解密（dex/函式庫載入保護）使用，並非 API 解密路徑。候選解密路徑函式 hook（提前測的 tvk async、qgk、ahk、單集處理 `0x633ecc` 等 15 個，含冷啟動早期 attach）：僅單集處理函式（`0x633ecc`，回傳含單集加密字串的物件）穩定觸發、tvk async closure（`0x960628`）偶發觸發，其 Context 槽位未能解出 Encrypter/Key 物件，其餘不觸發；Stalker 指令熱點落在 VM stub（鎖/IC 查找）與 UI 渲染，無 AES 熱迴圈證據。結論：解密器不在該候選集內（可能直接在 tvk/qgk 呼叫鏈中內聯，或經原生 FFI/JNI 未識別路徑）。
 
-依現有證據，推測金鑰為執行期由 int 列表/多段字串組裝、僅短暫存在（不在任何檔案中以原始位元組連續存在），或由原生層保管——此為推測，未經證實。一旦取得，Lanerc 全量統計（目錄/逐部彈幕評論）可比照 OMOFUN 流程於數小時內掃完；下一步最有希望的方向是定位 tvk async 函式內的解密呼叫（hook 其 Context 槽位或以 Stalker 量測主執行緒呼叫邊），或從 JGuard 原生庫的 JNI 註冊表定位 Java 層解密進入點。
+**突破路徑（2026-12-27～28）**：① REA `inspect_dart_aot` 確認 Dart 3.9.2 快照結構（legacy-split、3 個 ABI），且關鍵觀察：kin 字串池中無主機名/URL/「AES」/「ECB」識別字（主機由 DoH/runtime 取得）、僅有 `barrage_sheet` 等 UI 名；② 以 Capstone 對 libapp.so 全量掃描 PP 參照（Blutter 僅 457/4,015 函式有本體，其餘以 Capstone 自行反組譯並加註 PP 偏移），定位同時引用 `AES/`、`PKCS7`、`AESMode.ecb` 物件（`VA@526381`）與 `code`/`data`/`encrypted` 的函式群（xtk/ekk/gik/Lgk 四處 ECB 建構點）；③ 其中 `ekk` 的 `eGf` 在建構 Encrypter（載入 `VA.ecb`）前，依序以單字元字串連接建構另一字串、並載入字串 `8f81c2519e3b661834219e7142000093`——以其 ASCII bytes（32 bytes）作 AES-256-ECB 金鑰測試，barrage 第 3 區塊解出 `[{"id":3213822` 命中；④ 但整體 ECB 明文僅約三成區塊可讀、其餘為垃圾區塊，且 config 明文亦呈片段可讀——以「同明文區塊雙胞胎」（密文僅差 1–8 bits 的區塊對，12,000+ 組）做 XOR 掩碼求解，證明 ct = Enc(pt) ⊕ 稀疏掩碼，且掩碼位元落在 6-bit 分組邊界上；⑤ 逐字比對雙胞胎區塊的 Base64 字元，發現伺服器使用自訂字母表（數字段與尾端值的字元替換，§6.4），以雙胞胎組學習完整 64 字元解碼表（0 衝突、64 條全覆蓋）；⑥ 以自訂表解碼 + AES-256-ECB 解密後，config 與 barrage 明文皆完整 JSON 解析，金鑰與字母表雙驗證完成，其後全量掃描（§6.5）一次到位。
+
+前序失敗的根因（事後確認）：金鑰候選嘗試（§7 第 1 項）實際上測過該字串的 raw bytes，但因不知道自訂字母表、密文在解碼階段即已錯誤，首區塊驗證全滅，故金鑰雖在候選集中仍被排除——這是本次破解最主要的延誤來源。動態側另行驗證：Frida 動態 hook 多個候選解密進入點（xtk Rch/`0x60c110`、vmk processBlock 候選、gik helper 等）全程未觸發（Dart 內聯克隆 + 動態分派使靜態定位的進入點不直接被呼叫），最終以靜態證據（PP 參照 + 雙胞胎代數）定論，未依賴動態 hook。
 
 ---
 
@@ -405,20 +426,20 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 
 | 準則 | OMOFUN（確數） | Lanerc（可取得範圍） | 裁決 |
 |---|---|---|---|
-| 老番數量 | **6,705 部**（2000 年前 907、2010 年代 2,573；81% 完結） | filter 可枚舉分頁，總部數因加密無法確計；每頁部數因加密不可知 | OMOFUN 勝（有確數背書） |
-| 新番更新速度 | 週更新權威清單 63 部/週（快照波動 63–72）；版本節奏快（1.1.79 於 2026-12-19） | 當季作品集數進度與 OMOFUN 同步（11/12 集）；版本迭代較慢（1.0.8） | 接近平手，OMOFUN 有確數 |
-| 互動率（彈幕/評論，彈幕尤重） | 評論中位數 3、EP1 彈幕中位數 1、42.2% EP1 零彈幕、最新集彈幕中位數 0、53.1% 最新集零彈幕——長尾幾乎無互動 | EP1 barrage 回應規模大一至二個數量級（vid=1 達 2.2MB），確切條數因未解密無法給出 | **Lanerc 勝**（依權重決定性） |
+| 老番數量 | **6,705 部**（2000 年前 907、2010 年代 2,573；81% 完結） | 3,667 部（2000 年前僅 132、日漫僅 58；2010 年代 1,466） | OMOFUN 勝（確數） |
+| 新番更新速度 | 週更新權威清單 63 部/週（快照波動 63–72）；版本節奏快（1.1.79 於 2026-12-19） | 週更新權威清單 73 部（> OMOFUN 63）；class_20 年份切片計 2026 年新增 267 部 | Lanerc 微勝 |
+| 互動率（彈幕/評論，彈幕尤重） | 評論中位數 3、EP1 彈幕中位數 1、42.2% EP1 零彈幕、最新集彈幕中位數 0、53.1% 最新集零彈幕——長尾幾乎無互動 | EP1 彈幕中位數 103（日漫 115）、評論中位數 16（日漫 19）、EP1 零彈幕僅 6.8%——確數碾壓，非推估 | **Lanerc 壓倒勝**（依權重決定性） |
 
 穩定性補充：OMOFUN 為封測/快速迭代路線（官網公告明言觀看/下載部分功能與廣告綁定，免費體驗受限），迭代快但穩定性與權益變動風險較高；Lanerc 發布頁多鏡像（v./tv./lanerc.app 同頁）容錯較佳，版本迭代較慢（1.0.8）。兩站皆為非官方平台，功能（下載/彈幕發送）多綁定登入與廣告權益。
 
-**最終選擇：以彈幕互動為第一優先，選 Lanerc（v.lanerc.app）**——理由是彈幕權重最高，而 OMOFUN 的全量數據顯示其彈幕生態是「少數熱作有量、中位數趨近於零」的結構，且老番目錄的互動已實質停滯（2000 年前 EP1 彈幕中位數 0）。若改以老番完整度為首要，答案翻轉為 OMOFUN（6,705 部有確數，Lanerc 目錄總數未取得）。若日後金鑰取得、Lanerc 全量統計證實其老番目錄明顯小於 OMOFUN，則應依權重重新權衡。
+**最終選擇：以彈幕互動為第一優先，選 Lanerc（v.lanerc.app）**——理由是彈幕權重最高，而 OMOFUN 的全量數據顯示其彈幕生態是「少數熱作有量、中位數趨近於零」的結構，且老番目錄的互動已實質停滯（2000 年前 EP1 彈幕中位數 0）。若改以老番完整度為首要，答案翻轉為 OMOFUN（6,705 部對 3,667 部，2000 年前 907 對 132）。金鑰取得後的全量確數（§6.5）已證實上述權重不變：Lanerc 老番目錄確實明顯小於 OMOFUN（尤其 2000 年前），但彈幕/評論互動的量級差距（EP1 中位數 103 對 1）遠大於目錄差距所能彌補——原結論由「規模推估」升級為確數背書，方向不變。
 
 ---
 
 ## 9. 限制與未決事項
 
-1. **Lanerc 全量統計未取得**：目錄總數、逐部彈幕/評論確數、更新排程確數皆待 AES 金鑰（已排除途徑見 §7）。本報告不以任何推估填補此缺口。
-2. **Lanerc 彈幕來源未確證**：需解密後以建立時間/ID 單調性檢驗（方法已在 OMOFUN 建立並驗證有效，見 §5.1–5.2）。
+1. **兩站統計皆為快照**：Lanerc 為 2026-12-28 全量掃描（3,667 部）、OMOFUN 為 2026-12-26 快照（6,705 部），目錄與互動數隨時間變動，跨站比較以各自快照為準。
+2. **Lanerc 種子來源未確證**：彈幕物件無時間欄位（id/bcolor/position/second/content），無法做 §5.1 的時間/ID 單調性檢驗；old/new 雙層計數已確證（§5.3、§6.5），但 old 層的來源平台與匯入方式無證據定論。
 3. **兩站關係細節之單方性**：原站長被抓、賣數據、域名註冊人等（見 §1.8），屬一方說法或未公開查證，不列為已證事實。
 4. **OMOFUN 數據為快照**：2026-12-22～26 快照，目錄與互動數會隨時間變動（12-23 與 12-26 兩次全掃：6,704→6,705 部、週更新 72→63 部）。
 5. **OMOFUN 彈幕計數定義**：EP1 與「最新集」兩點計數（全集加總未枚舉；不作集數倍數推估）。
@@ -444,7 +465,7 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 - 播放：`/app/v2/play`（POST protobuf）、`/app/v2/guest/play`、`/app/v2/guest/captcha`、`/app/v2/guest/credential`、`/app/proxyx4x`
 - 互動：`/app/chat/barragev2?vid=&vod=`、`/app/chat/comment?vid=&page=`、`/app/chat/sendbarrage`、`/app/chat/sendcomment`、`/app/report/barrage`、`/app/report/comment`
 - 用戶：`/app/user/{login,register,info,like,uplike,coins,mail,getcode,forgotpwd,forgotcode,question,setgroup,addpoint,welfare}`（`/app/v2/user/register`、`/app/v2/user/register/code`）
-- 介面速查：主機 `api777.jngaoke.cn`（DoH + TXT 備援）；簽名 `sign={ts}-{rand6}-{md5}` 伺服器不驗、PC 無 sign 可直取；回應 `{"code":201,"data":"<base64(+→-)>"}` 內層 AES-ECB（區塊重複指紋：barrage 3,106 區塊中 182 個重複值）。
+- 介面速查：主機 `api777.jngaoke.cn`（DoH + TXT 備援）；簽名 `sign={ts}-{rand6}-{md5}` 伺服器不驗、PC 無 sign 可直取；回應 `{"code":201,"data":"<自訂Base64>"}`，內層 AES-256-ECB（金鑰與字母表見 §6.4；區塊重複指紋：barrage 3,106 區塊中 182 個重複值）。
 
 ## 附錄 C：Lanerc 原生映像與 Hook 位址速查
 
@@ -456,7 +477,7 @@ Lanerc 的 barrage 回應（`vid+vod=集號`）全加密，未能解密前無法
 
 - OMOFUN 全量掃描腳本與結果（WSL）：`/root/work/omo_results/omo_catalog.jsonl`（6,705 部逐筆複核用）、`omo_vod_stats.jsonl`、`omo_movies_bullets.jsonl`
 - 樣本 APK：`C:\Users\YUser\Downloads\omofun_v1.1.79.apk`、`C:\Users\YUser\Downloads\YWQtYXBwOmFkX2RzcF9hcHA6NTYxOTIzMzQzOTpNRVJDSEFOVDpbQkAyZjc1Mjg0ZDoyMjUzNTM1MjMyOTQzOQ==.apk`
-- Lanerc 側保存（WSL 工作區 `/root/work/lan/`、`/root/work/lan_out/`、`/root/work/ghidra_proj/`）：SSL 明文擷取（請求參數）、barrage/config 密文樣本（各端點 decoded 長度）、解密映像傾倒（libjgccxf 3.4MB、dex ×6、heap2 1.33GB、heap3 1.87GB）、Ghidra 專案（LanercLibapp 0 函式、LanercFlutter 43,929 函式）、Blutter 傾倒（asm/、pp.txt、objs.txt）
+- Lanerc 側保存（WSL 工作區 `/root/work/lan/`、`/root/work/lan_out/`、`/root/work/ghidra_proj/`）：SSL 明文擷取（請求參數）、barrage/config 密文樣本（各端點 decoded 長度）、解密映像傾倒（libjgccxf 3.4MB、dex ×6、heap2 1.33GB、heap3 1.87GB）、Ghidra 專案（LanercLibapp 0 函式、LanercFlutter 43,929 函式）、Blutter 傾倒（asm/、pp.txt、objs.txt）；全量掃描結果（WSL）：`/root/work/lan_scan/`（catalog_full.json、details.jsonl、barrage.jsonl、week.json、agg_out.json）
 - 兩站關係調查（Telegram 雙邊）：GitHub `hot-YUser/Drafts-Scratchpad-Temp-Backup` commit `b17a103`；主要來源另見 §1.1 群組表與官網/Faq：`https://www.omoo.app`、`https://v.lanerc.app`（＝`https://tv.lanerc.app`＝`https://lanerc.app`）、`https://www.lanercapp.net`、`https://lanerc.com.cn/newsinfo/1070169.html`（Lanerc FAQ）
-- 合併前三份原件（保留未改動）：`C:\Users\YUser\Downloads\OMOFUN分裂雙邊調查報告：omoo.app與v.lanerc.app關係.md`、`C:\Users\YUser\Downloads\OMOFUN與Lanerc完整研究報告：omoo.app與v.lanerc.app選型分析.md`、`C:\Users\YUser\Downloads\OMOFUN與Lanerc穩定使用完整研究報告.md`
-- 本報告：`C:\Users\YUser\Downloads\OMOFUN與Lanerc完整合併研究報告.md`
+- 合併前三份原件內容已併入本文（對照見頁首合併說明）
+- 本報告：GitHub `hot-YUser/Drafts-Scratchpad-Temp-Backup` 的 `OMOFUN與Lanerc完整合併研究報告.md`；本機同步副本存於 `C:\Users\YUser\Downloads\OMOFUN與Lanerc完整合併研究報告.md`
